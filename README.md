@@ -13,6 +13,8 @@ with Java 21, a layered design, in-memory repositories and a picocli terminal UI
 - Publish future one-hour slots in the professional's own calendar (US06).
 - List future, published, unoccupied slots in chronological order (US01).
 - Book a slot with automatic confirmation and unique ID/booking code (US02).
+- List a client's confirmed and cancelled appointments, including historical
+  records, with professional details and local start/end times (US03).
 - Reject invalid or duplicate publications and invalid or occupied bookings.
 - Coordinate simultaneous operations through shared repository locks.
 - Run multiple commands in one interactive session using shared in-memory data.
@@ -44,7 +46,7 @@ The Maven Wrapper downloads Maven 3.10.0 when needed.
 ```
 
 This compiles the project, runs the tests, packages the application and executes
-Checkstyle, PMD and SpotBugs. The current suite contains 114 cases in 13 classes,
+Checkstyle, PMD and SpotBugs. The current suite contains 127 cases in 14 classes,
 including parameterized cases. Tests use JUnit Jupiter and real in-memory
 repositories; no running server or database is required.
 
@@ -89,9 +91,16 @@ client show CLIENT_ID
 availability publish --professional PROFESSIONAL_ID --start START_WITH_OFFSET
 availability list --professional PROFESSIONAL_ID
 appointment book --client CLIENT_ID --professional PROFESSIONAL_ID --slot SLOT_ID
+appointment list --client CLIENT_ID
 availability list --professional PROFESSIONAL_ID
 exit
 ```
+
+`appointment list --client CLIENT_ID` includes both confirmed and cancelled
+appointments belonging to that registered client. Results are ordered by start
+instant, include the booking code and professional details, and display times in
+the professional's currently configured zone. An empty result prints
+`Appointments: 0`.
 
 After booking, the slot disappears from available results. A second booking of
 that slot is rejected. Use `help COMMAND` or `COMMAND --help` for usage, and `exit`
@@ -125,6 +134,7 @@ java -cp target/classes com.appointments.App
 | `repository` | Storage contracts. |
 | `repository.memory` | Synchronized Java Collections implementations. |
 | `service` | Registration, publication, availability queries and booking rules. |
+| `service.dto` | Read-only appointment summaries assembled for client queries. |
 | `cli` | Command parsing, terminal input/output and session lifecycle. |
 
 Services receive repository interfaces and a `Clock` through constructors.
@@ -153,7 +163,6 @@ Repository list results are immutable snapshots.
 
 | ID | Planned use case |
 | --- | --- |
-| US03 | View a client's appointments. |
 | US04 | Reschedule an appointment. |
 | US05 | Cancel a client's appointment. |
 | US07 | Withdraw professional availability. |

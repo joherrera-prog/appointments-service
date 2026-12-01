@@ -82,6 +82,23 @@ class CliIntegrationTest {
         Assertions.assertNotNull(UUID.fromString(printedId("Appointment ID")));
         Assertions.assertTrue(stdout().contains("Booking code: APT-"));
         Assertions.assertTrue(stdout().contains("Status: CONFIRMED"));
+        String bookingCode = stdout().lines()
+                .filter(line -> line.startsWith("Booking code: "))
+                .findFirst().orElseThrow();
+        Assertions.assertEquals(0, execute("appointment", "list", "--client", clientId));
+        Assertions.assertTrue(stdout().contains("Appointments: 1"));
+        Assertions.assertTrue(stdout().contains(bookingCode));
+        Assertions.assertTrue(stdout().contains("Professional: Tattoo artist"));
+        Assertions.assertTrue(stdout().contains("Professional ID: " + professionalId));
+        Assertions.assertTrue(stdout().contains("Start: " + start));
+        Assertions.assertTrue(stdout().contains("End: " + start.plusHours(1)));
+        Assertions.assertTrue(stdout().contains("Status: CONFIRMED"));
+        Assertions.assertEquals(0, execute("client", "register", "--name", "Ana",
+                "--email", "ana@example.com"));
+        String otherClientId = printedId("Client ID");
+        Assertions.assertEquals(0, execute("appointment", "list", "--client", otherClientId));
+        Assertions.assertTrue(stdout().contains("Appointments: 0"));
+        Assertions.assertFalse(stdout().contains(bookingCode));
         Assertions.assertEquals(0, execute("availability", "list", "--professional", professionalId));
         Assertions.assertTrue(stdout().contains("Available slots: 0"));
         Assertions.assertEquals(1, execute("appointment", "book", "--client", clientId,
@@ -129,6 +146,7 @@ class CliIntegrationTest {
         "availability list",
         "availability publish --professional 00000000-0000-0000-0000-000000000001",
         "appointment book",
+        "appointment list",
         "client show",
         "professional show"})
     void missingRequiredArgumentsReturnUsageErrors(String command) {
@@ -139,6 +157,7 @@ class CliIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "client show invalid-id",
+        "appointment list --client invalid-id",
         "professional show invalid-id",
         "availability list --professional invalid-id",
         "professional register --name Artist --time-zone Mars/Olympus",
@@ -248,6 +267,22 @@ class CliIntegrationTest {
         runSession("professional register --name Artist\n");
         Assertions.assertTrue(stdout().contains("Name: Artist"));
         Assertions.assertTrue(stdout().contains("Session closed."));
+    }
+
+    @Test
+    void listingAnUnknownClientsAppointmentsReturnsAnError() {
+        Assertions.assertEquals(1, execute("appointment", "list", "--client",
+                UUID.randomUUID().toString()));
+        Assertions.assertTrue(stderr().contains("Client does not exist."));
+        Assertions.assertFalse(stdout().contains("Appointments:"));
+    }
+
+    @Test
+    void appointmentHelpDescribesTheListCommandAndItsRequiredClient() {
+        Assertions.assertEquals(0, execute("appointment", "--help"));
+        Assertions.assertTrue(stdout().contains("list"));
+        Assertions.assertEquals(0, execute("appointment", "list", "--help"));
+        Assertions.assertTrue(stdout().contains("--client"));
     }
 
     private int execute(String... arguments) {
