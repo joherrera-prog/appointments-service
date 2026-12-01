@@ -1,119 +1,169 @@
 # Appointment Scheduler
 
-Appointment scheduling service for independent professionals.
+Appointment scheduling application for independent professionals. The first use
+case is a tattoo artist's calendar: publish one-hour slots and let registered
+clients book them with automatic confirmation.
 
-The first real use case is a tattoo artist's calendar. Clients will view
-available one-hour slots and book appointments with automatic confirmation.
+This individual capstone currently implements Module 3 (Software Design / OOD)
+with Java 21, a layered design, in-memory repositories and a picocli terminal UI.
 
-This project is developed individually as the capstone for Module 3
-Software Design OOD of the Grid Dynamics Java internship.
+## Implemented functionality
 
-## Current Status
+- Register clients and professionals and retrieve them by ID.
+- Publish future one-hour slots in the professional's own calendar (US06).
+- List future, published, unoccupied slots in chronological order (US01).
+- Book a slot with automatic confirmation and unique ID/booking code (US02).
+- Reject invalid or duplicate publications and invalid or occupied bookings.
+- Coordinate simultaneous operations through shared repository locks.
+- Run multiple commands in one interactive session using shared in-memory data.
+- Verify domain, repository, service and terminal behavior with automated tests.
 
-The project initialization includes:
-
-- Java 21 configuration.
-- Maven Wrapper using Maven 3.10.0.
-- An application entry point.
-- JUnit Jupiter and Maven Surefire configuration.
-- Checkstyle, PMD and SpotBugs checks integrated into the verify phase.
-
-Domain functionality and automated domain tests will be added in subsequent
-pull requests.
+The records already provide cancellation, rescheduling and withdrawal helpers.
+The corresponding complete service/terminal use cases remain to be implemented.
 
 ## Requirements
 
 - JDK 21.
-- Internet access for the initial download of Maven and dependencies.
+- Internet access for the first Maven/dependency download.
+- Bash for `run.sh` (macOS/Linux or a compatible environment).
 
-Set JAVA_HOME to the JDK 21 installation before running Maven Wrapper.
-
-## Build and Verification
-
-Compile the application:
+Set `JAVA_HOME` to the JDK 21 installation before invoking Maven. On this
+project's development Mac, the installation is:
 
 ```bash
-./mvnw clean compile
+export JAVA_HOME="$HOME/.sdkman/candidates/java/21.0.4-tem"
+export PATH="$JAVA_HOME/bin:$PATH"
 ```
 
-Run tests:
+The Maven Wrapper downloads Maven 3.10.0 when needed.
 
-```bash
-./mvnw test
-```
-
-Run the complete verification lifecycle:
+## Build and verification
 
 ```bash
 ./mvnw clean verify
 ```
 
-The verify command compiles the project, runs available tests, packages
-the application and executes Checkstyle, PMD and SpotBugs.
+This compiles the project, runs the tests, packages the application and executes
+Checkstyle, PMD and SpotBugs. The current suite contains 114 cases in 13 classes,
+including parameterized cases. Tests use JUnit Jupiter and real in-memory
+repositories; no running server or database is required.
 
-On Windows, use mvnw.cmd instead of ./mvnw.
-
-## Run the Application
-
-After compilation:
+For tests only:
 
 ```bash
+./mvnw test
+```
+
+On Windows, use `mvnw.cmd` instead of `./mvnw`.
+
+## Interactive terminal
+
+Run from the project directory:
+
+```bash
+chmod +x run.sh
+./run.sh
+```
+
+`chmod` is needed only if the executable permission is missing. The launcher
+compiles changed files, obtains the runtime classpath from Maven and starts the
+picocli entry point. It prefers the Java 21 SDKMAN installation above when found;
+otherwise it uses the configured Java environment.
+
+At the `appointments>` prompt, enter commands without the prompt text:
+
+```text
+help
+professional register --name "Tattoo artist"
+client register --name "Joe Herrera" --email joe@example.com
+```
+
+Copy the generated IDs. In the following commands, replace `PROFESSIONAL_ID`,
+`CLIENT_ID`, and `SLOT_ID` with those actual values. Replace `START_WITH_OFFSET`
+with a future start on the hour, such as `2026-12-03T10:00:00-06:00` when that
+example is still in the future.
+
+```text
+professional show PROFESSIONAL_ID
+client show CLIENT_ID
+availability publish --professional PROFESSIONAL_ID --start START_WITH_OFFSET
+availability list --professional PROFESSIONAL_ID
+appointment book --client CLIENT_ID --professional PROFESSIONAL_ID --slot SLOT_ID
+availability list --professional PROFESSIONAL_ID
+exit
+```
+
+After booking, the slot disappears from available results. A second booking of
+that slot is rejected. Use `help COMMAND` or `COMMAND --help` for usage, and `exit`
+or `quit` to close the session.
+
+Names can contain spaces when quoted. The session handles malformed input and
+command errors without closing the application.
+
+All data lives in RAM and is discarded when the process ends. Start one
+interactive session to perform a workflow involving several commands.
+`./run.sh --help` and `./run.sh --version` also work as one-off invocations.
+
+The terminal identifies the acting professional through `--professional` for
+publication. This local demonstration does not implement authentication.
+
+## Scripted demonstration
+
+A separate entry point demonstrates publication, booking, availability changes
+and double-booking rejection without interactive input:
+
+```bash
+./mvnw compile
 java -cp target/classes com.appointments.App
 ```
 
-The initialization entry point prints:
+## Architecture
 
-```text
-Appointment Scheduler initialized.
-```
-
-## Planned User Stories
-
-| ID | User story |
+| Package | Responsibility |
 | --- | --- |
-| US01 | As a client, I want to view available slots so that I can choose a suitable time. |
-| US02 | As a client, I want to book an available slot so that I can secure my appointment. |
-| US03 | As a client, I want to view my appointments so that I can check my bookings. |
-| US04 | As a client, I want to reschedule my appointment so that I can attend at another time. |
-| US05 | As a client, I want to cancel my appointment so that I can release the slot. |
-| US06 | As a professional, I want to publish available slots so that clients can book appointments. |
-| US07 | As a professional, I want to withdraw available slots so that I can adjust my availability. |
-| US08 | As a professional, I want to view my calendar so that I can organize my work. |
-| US09 | As a professional, I want to cancel a calendar appointment so that I can handle an unexpected event. |
-| US10 | As a professional, I want to delete a cancelled record so that I can clean up my calendar. |
+| `domain` | Immutable records, required-data validation and state transitions. |
+| `repository` | Storage contracts. |
+| `repository.memory` | Synchronized Java Collections implementations. |
+| `service` | Registration, publication, availability queries and booking rules. |
+| `cli` | Command parsing, terminal input/output and session lifecycle. |
 
-Acceptance criteria are recorded in the corresponding GitHub issues.
+Services receive repository interfaces and a `Clock` through constructors.
+Appointment lookup by ID and booking code uses two HashMap indexes with expected
+average O(1) lookup. Updates and deletions keep both indexes consistent.
+Repository list results are immutable snapshots.
 
-## Initial Business Rules
+## Current rules
 
-- Each slot starts on the hour and lasts one hour.
-- Bookings require a published, available, future slot.
-- Each professional can have at most one confirmed appointment per slot.
-- Successful bookings are confirmed automatically.
-- Clients manage their own appointments.
-- Professionals manage their own availability and calendars.
-- Cancellation retains the appointment record and releases the slot.
-- Professionals may permanently delete cancelled appointments.
-- Rescheduling preserves the original booking if the operation fails.
-- The initial professional time zone is America/Mexico_City.
+- Slots start on the hour in the professional's zone and last one elapsed hour.
+- Publication requires an existing professional acting on their own calendar.
+- The same professional cannot publish duplicate slots for one instant.
+- Different zone representations of the same instant count as a duplicate.
+- Withdrawn slots can be republished while retaining their ID.
+- Availability includes only future, published slots without a confirmed booking.
+- Displayed start/end times use the professional's time zone.
+- Booking requires registered client/professional IDs and an existing slot owned
+  by that professional. The slot must be published, future and unoccupied.
+- Successful bookings are `CONFIRMED` and receive a unique ID and booking code.
+- Cancelled records do not occupy slots. Their booking codes remain reserved.
+- Rejected operations preserve existing data.
+- Concurrent attempts to reserve one slot produce at most one successful booking.
+- The terminal's default professional zone is `America/Mexico_City`.
 
-## Planned Architecture
+## Remaining user stories
 
-The implementation will use plain Java and a layered design:
+| ID | Planned use case |
+| --- | --- |
+| US03 | View a client's appointments. |
+| US04 | Reschedule an appointment. |
+| US05 | Cancel a client's appointment. |
+| US07 | Withdraw professional availability. |
+| US08 | View the professional calendar. |
+| US09 | Cancel an appointment from the professional calendar. |
+| US10 | Delete a cancelled appointment. |
 
-- Domain classes represent clients, professionals, slots and appointments.
-- Services enforce business rules and ownership restrictions.
-- Repository interfaces define storage and lookup operations.
-- In-memory implementations store data using Java Collections.
-- App demonstrates the application flow through main.
+These use cases require service-level ownership rules, commands and tests as
+implemented. Acceptance criteria are maintained in the GitHub issues.
 
-Appointments will support CRUD, listing and filtering. Two HashMap indexes
-will provide expected average O(1) lookup by appointment ID and booking code.
-
-## Delivery Plan
-
-1. Project initialization.
-2. Domain implementation.
-3. Automated domain tests.
-
-Each stage will be submitted through a separate pull request for mentor review.
+Spring Boot, REST endpoints and SQLite work are preserved separately in
+`feat/availability-api` for later database/Spring modules. They are not required
+to run or verify this branch.

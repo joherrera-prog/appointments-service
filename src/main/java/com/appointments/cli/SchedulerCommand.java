@@ -1,0 +1,88 @@
+package com.appointments.cli;
+
+import com.appointments.repository.AppointmentRepository;
+import com.appointments.repository.AvailabilitySlotRepository;
+import com.appointments.repository.ClientRepository;
+import com.appointments.repository.ProfessionalRepository;
+import com.appointments.repository.memory.InMemoryAppointmentRepository;
+import com.appointments.repository.memory.InMemoryAvailabilitySlotRepository;
+import com.appointments.repository.memory.InMemoryClientRepository;
+import com.appointments.repository.memory.InMemoryProfessionalRepository;
+import com.appointments.service.AvailabilityService;
+import com.appointments.service.ClientService;
+import com.appointments.service.ProfessionalService;
+import java.io.IOException;
+import java.time.Clock;
+import picocli.CommandLine;
+import picocli.CommandLine.Command;
+import com.appointments.service.AppointmentService;
+
+@Command(
+        name = "appointments",
+        mixinStandardHelpOptions = true,
+        version = "Appointment Scheduler 1.0.0-SNAPSHOT",
+        subcommands = CommandLine.HelpCommand.class,
+        description = "Manage professional availability and appointment bookings.")
+public final class SchedulerCommand implements Runnable {
+
+    public static void main(String[] args) throws IOException {
+        if (args.length == 0) {
+            new ConsoleSession().start();
+            return;
+        }
+
+        int exitCode = createCommandLine().execute(args);
+        System.exit(exitCode);
+    }
+
+    @Override
+    public void run() {
+        System.out.println("Type 'help' to see the available commands.");
+    }
+
+    static CommandLine createCommandLine() {
+        // Create the shared repositories.
+        ClientRepository clientRepository = new InMemoryClientRepository();
+        ProfessionalRepository professionalRepository =
+                new InMemoryProfessionalRepository();
+        AvailabilitySlotRepository slotRepository =
+                new InMemoryAvailabilitySlotRepository();
+        AppointmentRepository appointmentRepository =
+                new InMemoryAppointmentRepository();
+
+        Clock clock = Clock.systemUTC();
+
+        // Connect the services to those same repositories.
+        ClientService clientService = new ClientService(clientRepository);
+        ProfessionalService professionalService =
+                new ProfessionalService(professionalRepository);
+        AvailabilityService availabilityService = new AvailabilityService(
+                professionalRepository, slotRepository, appointmentRepository, clock);
+
+        // Register the command groups.
+        CommandLine commandLine = new CommandLine(new SchedulerCommand());
+
+        commandLine.addSubcommand("client", new ClientCommands(clientService));
+        commandLine.addSubcommand(
+                "professional", new ProfessionalCommands(professionalService));
+        commandLine.addSubcommand(
+                "availability", new AvailabilityCommands(availabilityService));
+
+        commandLine.setExecutionExceptionHandler((exception, command, parseResult) -> {
+            command.getErr().println("Error: " + exception.getMessage());
+            return 1;
+        });
+
+        AppointmentService appointmentService = new AppointmentService(
+                clientRepository,
+                professionalRepository,
+                slotRepository,
+                appointmentRepository,
+                clock);
+
+        commandLine.addSubcommand(
+                "appointment", new AppointmentCommands(appointmentService));
+
+        return commandLine;
+    }
+}
