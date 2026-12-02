@@ -23,6 +23,8 @@ with Java 21, a layered design, in-memory repositories and a picocli terminal UI
   slots and safely handle repeated cancellation (US05).
 - View a professional's appointment calendar with optional local-date and status
   filters, client details and chronological ordering (US08).
+- Cancel an appointment from its professional's calendar while retaining identity
+  and history and allowing withdrawal of the released slot (US09).
 - Reject invalid or duplicate publications and invalid or occupied bookings.
 - Coordinate simultaneous operations through shared repository locks.
 - Run multiple commands in one interactive session using shared in-memory data.
@@ -51,7 +53,7 @@ The Maven Wrapper downloads Maven 3.10.0 when needed.
 ```
 
 This compiles the project, runs the tests, packages the application and executes
-Checkstyle, PMD and SpotBugs. The current suite contains 219 cases in 18 classes,
+Checkstyle, PMD and SpotBugs. The current suite contains 240 cases in 19 classes,
 including parameterized cases. Tests use JUnit Jupiter and real in-memory
 repositories; no running server or database is required.
 
@@ -167,6 +169,21 @@ professional's currently configured time zone. Date and status filters can be
 combined. Each row includes the booking code, client ID/name, start/end times
 and status. An unmatched query prints `Calendar appointments: 0`.
 
+Professionals can also cancel an appointment belonging to their own calendar:
+
+```text
+calendar cancel --professional PROFESSIONAL_ID --appointment APPOINTMENT_ID
+calendar list --professional PROFESSIONAL_ID --status CANCELLED
+availability list --professional PROFESSIONAL_ID
+```
+
+This retains the appointment ID, booking code, client and slot, changes its
+status to `CANCELLED` and safely leaves already-cancelled records unchanged.
+The slot becomes available only when still published and future. The professional
+can subsequently withdraw it through `availability withdraw`. Cancellation does
+not republish a withdrawn slot, affect a replacement booking or remove history.
+Another registered professional cannot cancel the appointment.
+
 After booking, the slot disappears from available results. A second booking of
 that slot is rejected. Use `help COMMAND` or `COMMAND --help` for usage, and `exit`
 or `quit` to close the session.
@@ -234,6 +251,10 @@ Repository list results are immutable snapshots.
   appointments linked to that professional's slots and support optional date
   and status filters. Dates and displayed times use the professional's current
   zone; results are ordered by start instant and returned as immutable snapshots.
+- Professional cancellation requires the appointment's slot to belong to the
+  registered acting professional. It preserves appointment identity/history,
+  safely handles repeated cancellation and shares the repository lock order
+  with client actions. The released slot can then be withdrawn separately.
 - Rejected operations preserve existing data.
 - Concurrent booking/rescheduling attempts for one slot produce at most one
   successful reservation of that slot.
@@ -243,7 +264,6 @@ Repository list results are immutable snapshots.
 
 | ID | Planned use case |
 | --- | --- |
-| US09 | Cancel an appointment from the professional calendar. |
 | US10 | Delete a cancelled appointment. |
 
 These use cases require service-level ownership rules, commands and tests as
