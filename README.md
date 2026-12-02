@@ -25,6 +25,8 @@ with Java 21, a layered design, in-memory repositories and a picocli terminal UI
   filters, client details and chronological ordering (US08).
 - Cancel an appointment from its professional's calendar while retaining identity
   and history and allowing withdrawal of the released slot (US09).
+- Delete only cancelled appointments in the professional's own calendar, removing
+  both lookup indexes while preserving clients, professionals and slots (US10).
 - Reject invalid or duplicate publications and invalid or occupied bookings.
 - Coordinate simultaneous operations through shared repository locks.
 - Run multiple commands in one interactive session using shared in-memory data.
@@ -53,7 +55,7 @@ The Maven Wrapper downloads Maven 3.10.0 when needed.
 ```
 
 This compiles the project, runs the tests, packages the application and executes
-Checkstyle, PMD and SpotBugs. The current suite contains 240 cases in 19 classes,
+Checkstyle, PMD and SpotBugs. The current suite contains 261 cases in 20 classes,
 including parameterized cases. Tests use JUnit Jupiter and real in-memory
 repositories; no running server or database is required.
 
@@ -184,6 +186,22 @@ can subsequently withdraw it through `availability withdraw`. Cancellation does
 not republish a withdrawn slot, affect a replacement booking or remove history.
 Another registered professional cannot cancel the appointment.
 
+To permanently remove a cancelled appointment from its professional's calendar:
+
+```text
+calendar delete --professional PROFESSIONAL_ID --appointment APPOINTMENT_ID
+calendar list --professional PROFESSIONAL_ID
+appointment list --client CLIENT_ID
+```
+
+The appointment must exist, belong to the acting professional's calendar and
+already be `CANCELLED`. Deletion removes its ID and booking-code indexes, so it
+no longer appears in either lookup or any client/calendar listing. The client,
+professional, availability slot and other appointments remain unchanged. A
+confirmed appointment must be cancelled first. Deleting an already absent ID
+returns an error. This operation removes the record from the current in-memory
+repositories; it is different from cancellation, which retains the record.
+
 After booking, the slot disappears from available results. A second booking of
 that slot is rejected. Use `help COMMAND` or `COMMAND --help` for usage, and `exit`
 or `quit` to close the session.
@@ -255,19 +273,20 @@ Repository list results are immutable snapshots.
   registered acting professional. It preserves appointment identity/history,
   safely handles repeated cancellation and shares the repository lock order
   with client actions. The released slot can then be withdrawn separately.
+- Permanent appointment deletion requires the registered professional to own the
+  appointment's calendar and the stored status to be cancelled. Deletion removes
+  both appointment indexes and leaves people, slots and other records unchanged.
 - Rejected operations preserve existing data.
 - Concurrent booking/rescheduling attempts for one slot produce at most one
   successful reservation of that slot.
 - The terminal's default professional zone is `America/Mexico_City`.
 
-## Remaining user stories
+## Delivery status
 
-| ID | Planned use case |
-| --- | --- |
-| US10 | Delete a cancelled appointment. |
-
-These use cases require service-level ownership rules, commands and tests as
-implemented. Acceptance criteria are maintained in the GitHub issues.
+This branch implements US01 through US10 with automated tests. Implementation is
+complete for the defined stories; mentor review, acceptance confirmation and
+merging the dependent pull requests remain separate delivery steps.
+Acceptance criteria are maintained in the corresponding GitHub issues.
 
 Spring Boot, REST endpoints and SQLite work are preserved separately in
 `feat/availability-api` for later database/Spring modules. They are not required
