@@ -13,7 +13,7 @@ import picocli.CommandLine.Option;
 @Command(
         name = "appointment",
         mixinStandardHelpOptions = true,
-        description = "Book, view and reschedule appointments.")
+        description = "Book, view, reschedule and cancel appointments.")
 public final class AppointmentCommands implements Runnable {
 
     private final AppointmentService appointmentService;
@@ -68,6 +68,22 @@ public final class AppointmentCommands implements Runnable {
     }
 
     @Command(
+            name = "cancel",
+            mixinStandardHelpOptions = true,
+            description = "Cancel your appointment while keeping its record and booking code.")
+    public int cancel(
+            @Option(names = "--client", required = true,
+                    paramLabel = "CLIENT_ID") UUID clientId,
+            @Option(names = "--appointment", required = true,
+                    paramLabel = "APPOINTMENT_ID") UUID appointmentId) {
+
+        Appointment appointment = appointmentService.cancel(clientId, appointmentId);
+        System.out.println("Appointment cancelled.");
+        printAppointment(appointment);
+        return 0;
+    }
+
+    @Command(
             name = "list",
             mixinStandardHelpOptions = true,
             description = "List a client's confirmed and cancelled appointments.")
@@ -89,6 +105,7 @@ public final class AppointmentCommands implements Runnable {
         }
         return 0;
     }
+
     private void printAppointment(Appointment appointment) {
         System.out.println("Appointment ID: " + appointment.id());
         System.out.println("Booking code: " + appointment.bookingCode());
