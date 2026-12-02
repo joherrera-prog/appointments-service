@@ -11,6 +11,7 @@ import com.appointments.repository.memory.InMemoryProfessionalRepository;
 import com.appointments.service.AvailabilityService;
 import com.appointments.service.ClientService;
 import com.appointments.service.ProfessionalService;
+import com.appointments.service.ProfessionalCalendarService;
 import java.io.IOException;
 import java.time.Clock;
 import picocli.CommandLine;
@@ -82,6 +83,10 @@ public final class SchedulerCommand implements Runnable {
 
         commandLine.addSubcommand(
                 "appointment", new AppointmentCommands(appointmentService));
+
+        ProfessionalCalendarService calendarService = new ProfessionalCalendarService(
+                clientRepository, professionalRepository, slotRepository, appointmentRepository);
+        commandLine.addSubcommand("calendar", new CalendarCommands(calendarService));
 
         return commandLine;
     }
