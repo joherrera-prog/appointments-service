@@ -13,7 +13,7 @@ import picocli.CommandLine.Option;
 @Command(
         name = "availability",
         mixinStandardHelpOptions = true,
-        description = "Publish and view available appointment slots.")
+        description = "Publish, withdraw and view appointment availability.")
 public final class AvailabilityCommands implements Runnable {
 
     private final AvailabilityService availabilityService;
@@ -45,6 +45,22 @@ public final class AvailabilityCommands implements Runnable {
                 professionalId, professionalId, start);
 
         System.out.println("Availability published.");
+        printSlot(slot);
+        return 0;
+    }
+
+    @Command(
+            name = "withdraw",
+            mixinStandardHelpOptions = true,
+            description = "Withdraw your slot when it has no confirmed appointment.")
+    public int withdraw(
+            @Option(names = "--professional", required = true,
+                    paramLabel = "PROFESSIONAL_ID") UUID professionalId,
+            @Option(names = "--slot", required = true,
+                    paramLabel = "SLOT_ID") UUID slotId) {
+
+        AvailabilitySlot slot = availabilityService.withdraw(professionalId, slotId);
+        System.out.println("Availability withdrawn.");
         printSlot(slot);
         return 0;
     }
