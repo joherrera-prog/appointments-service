@@ -19,7 +19,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-// Coordinate queries of a registered professional's appointment calendar.
+// Coordinate queries and actions in a registered professional's appointment calendar.
 public final class ProfessionalCalendarService {
 
     private final ClientRepository clientRepository;
@@ -40,6 +40,38 @@ public final class ProfessionalCalendarService {
                 slotRepository, "Slot repository must not be null.");
         this.appointmentRepository = Objects.requireNonNull(
                 appointmentRepository, "Appointment repository must not be null.");
+    }
+
+    // A professional may cancel only appointments linked to their own slots.
+    public Appointment cancel(UUID professionalId, UUID appointmentId) {
+        Objects.requireNonNull(professionalId, "Professional ID must not be null.");
+        Objects.requireNonNull(appointmentId, "Appointment ID must not be null.");
+        if (professionalRepository.findById(professionalId).isEmpty()) {
+            throw new IllegalArgumentException("Professional does not exist.");
+        }
+
+        // Serialize with client cancellation, booking, rescheduling and withdrawal.
+        synchronized (slotRepository) {
+            synchronized (appointmentRepository) {
+                Appointment appointment = appointmentRepository.findById(appointmentId)
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Appointment does not exist."));
+                AvailabilitySlot slot = slotRepository.findById(appointment.slotId())
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Appointment slot does not exist."));
+                if (!slot.professionalId().equals(professionalId)) {
+                    throw new IllegalArgumentException(
+                            "Appointment does not belong to this professional's calendar.");
+                }
+                if (appointment.status() == AppointmentStatus.CANCELLED) {
+                    return appointment;
+                }
+
+                // Keep identity and history; availability follows the stored status.
+                // Publication stays unchanged so the owner can withdraw the released slot.
+                return appointmentRepository.save(appointment.cancel());
+            }
+        }
     }
 
     // A null date or status leaves that filter unrestricted.
