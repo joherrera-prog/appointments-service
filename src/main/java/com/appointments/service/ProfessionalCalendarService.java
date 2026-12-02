@@ -53,16 +53,7 @@ public final class ProfessionalCalendarService {
         // Serialize with client cancellation, booking, rescheduling and withdrawal.
         synchronized (slotRepository) {
             synchronized (appointmentRepository) {
-                Appointment appointment = appointmentRepository.findById(appointmentId)
-                        .orElseThrow(() -> new IllegalArgumentException(
-                                "Appointment does not exist."));
-                AvailabilitySlot slot = slotRepository.findById(appointment.slotId())
-                        .orElseThrow(() -> new IllegalStateException(
-                                "Appointment slot does not exist."));
-                if (!slot.professionalId().equals(professionalId)) {
-                    throw new IllegalArgumentException(
-                            "Appointment does not belong to this professional's calendar.");
-                }
+                Appointment appointment = findOwnedAppointment(professionalId, appointmentId);
                 if (appointment.status() == AppointmentStatus.CANCELLED) {
                     return appointment;
                 }
@@ -72,6 +63,44 @@ public final class ProfessionalCalendarService {
                 return appointmentRepository.save(appointment.cancel());
             }
         }
+    }
+
+    // Only cancelled history in the acting professional's own calendar may be deleted.
+    public Appointment deleteCancelled(UUID professionalId, UUID appointmentId) {
+        Objects.requireNonNull(professionalId, "Professional ID must not be null.");
+        Objects.requireNonNull(appointmentId, "Appointment ID must not be null.");
+        if (professionalRepository.findById(professionalId).isEmpty()) {
+            throw new IllegalArgumentException("Professional does not exist.");
+        }
+
+        synchronized (slotRepository) {
+            synchronized (appointmentRepository) {
+                Appointment appointment = findOwnedAppointment(professionalId, appointmentId);
+                if (appointment.status() != AppointmentStatus.CANCELLED) {
+                    throw new IllegalArgumentException(
+                            "Only cancelled appointments can be deleted.");
+                }
+                // The repository removes both ID and booking-code indexes together.
+                // Do not delete the client, professional or availability slot.
+                if (!appointmentRepository.deleteById(appointmentId)) {
+                    throw new IllegalStateException("Appointment could not be deleted.");
+                }
+                return appointment;
+            }
+        }
+    }
+
+    // Called while holding the slot and appointment repository locks.
+    private Appointment findOwnedAppointment(UUID professionalId, UUID appointmentId) {
+        Appointment appointment = appointmentRepository.findById(appointmentId)
+                .orElseThrow(() -> new IllegalArgumentException("Appointment does not exist."));
+        AvailabilitySlot slot = slotRepository.findById(appointment.slotId())
+                .orElseThrow(() -> new IllegalStateException("Appointment slot does not exist."));
+        if (!slot.professionalId().equals(professionalId)) {
+            throw new IllegalArgumentException(
+                    "Appointment does not belong to this professional's calendar.");
+        }
+        return appointment;
     }
 
     // A null date or status leaves that filter unrestricted.
