@@ -17,7 +17,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-// Coordinates publication and public queries of a professional's availability.
+// Coordinate publication, withdrawal and public queries of professional availability.
 public final class AvailabilityService {
 
     // Depend on storage contracts rather than concrete HashMap implementations.
@@ -100,6 +100,40 @@ public final class AvailabilityService {
 
             // No slot exists for this professional and instant: store a new one.
             return slotRepository.save(candidate);
+        }
+    }
+
+    // Retain the slot and its history while removing it from public availability.
+    public AvailabilitySlot withdraw(UUID professionalId, UUID slotId) {
+        Objects.requireNonNull(professionalId, "Professional ID must not be null.");
+        Objects.requireNonNull(slotId, "Slot ID must not be null.");
+        if (professionalRepository.findById(professionalId).isEmpty()) {
+            throw new IllegalArgumentException("Professional does not exist.");
+        }
+
+        // The same lock order as booking prevents a withdrawn slot from being booked.
+        synchronized (slotRepository) {
+            synchronized (appointmentRepository) {
+                AvailabilitySlot slot = slotRepository.findById(slotId)
+                        .orElseThrow(() -> new IllegalArgumentException("Slot does not exist."));
+                if (!slot.professionalId().equals(professionalId)) {
+                    throw new IllegalArgumentException(
+                            "Slot does not belong to this professional.");
+                }
+                boolean occupied = appointmentRepository.findAll().stream()
+                        .anyMatch(appointment -> appointment.slotId().equals(slotId)
+                                && appointment.status() == AppointmentStatus.CONFIRMED);
+                if (occupied) {
+                    throw new IllegalArgumentException(
+                            "A slot with a confirmed appointment cannot be withdrawn.");
+                }
+                if (!slot.published()) {
+                    return slot;
+                }
+
+                // Do not delete the record or change any appointments referencing it.
+                return slotRepository.save(slot.withdraw());
+            }
         }
     }
 
