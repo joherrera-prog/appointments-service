@@ -15,13 +15,15 @@ with Java 21, a layered design, in-memory repositories and a picocli terminal UI
 - Book a slot with automatic confirmation and unique ID/booking code (US02).
 - List a client's confirmed and cancelled appointments, including historical
   records, with professional details and local start/end times (US03).
+- Reschedule a confirmed appointment to another available slot for the same
+  professional while preserving appointment identity and booking code (US04).
 - Reject invalid or duplicate publications and invalid or occupied bookings.
 - Coordinate simultaneous operations through shared repository locks.
 - Run multiple commands in one interactive session using shared in-memory data.
 - Verify domain, repository, service and terminal behavior with automated tests.
 
-The records already provide cancellation, rescheduling and withdrawal helpers.
-The corresponding complete service/terminal use cases remain to be implemented.
+The records also provide cancellation and withdrawal helpers. Complete
+service/terminal cancellation and withdrawal use cases remain to be implemented.
 
 ## Requirements
 
@@ -46,7 +48,7 @@ The Maven Wrapper downloads Maven 3.10.0 when needed.
 ```
 
 This compiles the project, runs the tests, packages the application and executes
-Checkstyle, PMD and SpotBugs. The current suite contains 127 cases in 14 classes,
+Checkstyle, PMD and SpotBugs. The current suite contains 153 cases in 15 classes,
 including parameterized cases. Tests use JUnit Jupiter and real in-memory
 repositories; no running server or database is required.
 
@@ -102,6 +104,23 @@ instant, include the booking code and professional details, and display times in
 the professional's currently configured zone. An empty result prints
 `Appointments: 0`.
 
+To reschedule, publish another future slot for the same professional before
+exiting the interactive session. Replace `NEW_START_WITH_OFFSET` with its start,
+`NEW_SLOT_ID` with the ID returned by publication and `APPOINTMENT_ID` with the
+ID of the client's confirmed appointment:
+
+```text
+availability publish --professional PROFESSIONAL_ID --start NEW_START_WITH_OFFSET
+appointment reschedule --client CLIENT_ID --appointment APPOINTMENT_ID --slot NEW_SLOT_ID
+appointment list --client CLIENT_ID
+availability list --professional PROFESSIONAL_ID
+```
+
+The appointment keeps its ID, booking code and confirmed status. A successful
+move occupies the new slot and releases the previous one if it is still
+published and future. A rejected move leaves the existing booking unchanged.
+Selecting the currently booked slot again is rejected because it is occupied.
+
 After booking, the slot disappears from available results. A second booking of
 that slot is rejected. Use `help COMMAND` or `COMMAND --help` for usage, and `exit`
 or `quit` to close the session.
@@ -155,15 +174,18 @@ Repository list results are immutable snapshots.
   by that professional. The slot must be published, future and unoccupied.
 - Successful bookings are `CONFIRMED` and receive a unique ID and booking code.
 - Cancelled records do not occupy slots. Their booking codes remain reserved.
+- Rescheduling requires the requesting client to own a confirmed appointment.
+  The replacement slot must belong to the same professional and be published,
+  future and unoccupied. All checks run before the record is replaced.
 - Rejected operations preserve existing data.
-- Concurrent attempts to reserve one slot produce at most one successful booking.
+- Concurrent booking/rescheduling attempts for one slot produce at most one
+  successful reservation of that slot.
 - The terminal's default professional zone is `America/Mexico_City`.
 
 ## Remaining user stories
 
 | ID | Planned use case |
 | --- | --- |
-| US04 | Reschedule an appointment. |
 | US05 | Cancel a client's appointment. |
 | US07 | Withdraw professional availability. |
 | US08 | View the professional calendar. |

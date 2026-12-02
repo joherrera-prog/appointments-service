@@ -3,11 +3,11 @@ package com.appointments.service;
 import com.appointments.domain.Appointment;
 import com.appointments.domain.AppointmentStatus;
 import com.appointments.domain.AvailabilitySlot;
+import com.appointments.domain.Professional;
 import com.appointments.repository.AppointmentRepository;
 import com.appointments.repository.AvailabilitySlotRepository;
 import com.appointments.repository.ClientRepository;
 import com.appointments.repository.ProfessionalRepository;
-import com.appointments.domain.Professional;
 import com.appointments.service.dto.AppointmentSummary;
 import java.time.Clock;
 import java.time.ZonedDateTime;
@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-// Coordinate appointment bookings and client queries.
+// Coordinate appointment bookings, rescheduling and client queries.
 public final class AppointmentService {
 
     private final ClientRepository clientRepository;
@@ -66,13 +66,7 @@ public final class AppointmentService {
 
                 validateSlot(slot, professionalId);
 
-                boolean occupied = appointmentRepository.findAll().stream()
-                        .anyMatch(appointment -> appointment.slotId().equals(slotId)
-                                && appointment.status() == AppointmentStatus.CONFIRMED);
-
-                if (occupied) {
-                    throw new IllegalArgumentException("Slot is already booked.");
-                }
+                ensureUnoccupied(slotId);
 
                 // Create the confirmed record only after every check succeeds.
                 Appointment appointment = new Appointment(
@@ -84,6 +78,45 @@ public final class AppointmentService {
 
                 // The appointment occupies the slot; its published flag stays true.
                 return appointmentRepository.save(appointment);
+            }
+        }
+    }
+
+    // Validate everything before replacing the record, so a failure keeps the old booking.
+    public Appointment reschedule(UUID clientId, UUID appointmentId, UUID newSlotId) {
+        Objects.requireNonNull(clientId, "Client ID must not be null.");
+        Objects.requireNonNull(appointmentId, "Appointment ID must not be null.");
+        Objects.requireNonNull(newSlotId, "New slot ID must not be null.");
+        if (clientRepository.findById(clientId).isEmpty()) {
+            throw new IllegalArgumentException("Client does not exist.");
+        }
+
+        // Check occupancy and save under the same locks as a new booking.
+        synchronized (slotRepository) {
+            synchronized (appointmentRepository) {
+                Appointment appointment = appointmentRepository.findById(appointmentId)
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Appointment does not exist."));
+                if (!appointment.clientId().equals(clientId)) {
+                    throw new IllegalArgumentException(
+                            "Appointment does not belong to this client.");
+                }
+                if (appointment.status() != AppointmentStatus.CONFIRMED) {
+                    throw new IllegalArgumentException(
+                            "Only confirmed appointments can be rescheduled.");
+                }
+
+                AvailabilitySlot originalSlot = slotRepository.findById(appointment.slotId())
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Appointment slot does not exist."));
+                AvailabilitySlot newSlot = slotRepository.findById(newSlotId)
+                        .orElseThrow(() -> new IllegalArgumentException("Slot does not exist."));
+                validateSlot(newSlot, originalSlot.professionalId());
+                ensureUnoccupied(newSlotId);
+
+                // The record preserves ID, booking code, client and confirmed status.
+                // Moving its slot ID releases the old slot without changing publication.
+                return appointmentRepository.save(appointment.reschedule(newSlotId));
             }
         }
     }
@@ -134,6 +167,16 @@ public final class AppointmentService {
 
         if (!slot.start().toInstant().isAfter(clock.instant())) {
             throw new IllegalArgumentException("Slot must start in the future.");
+        }
+    }
+
+    // Called with the slot and appointment locks held by booking/rescheduling.
+    private void ensureUnoccupied(UUID slotId) {
+        boolean occupied = appointmentRepository.findAll().stream()
+                .anyMatch(appointment -> appointment.slotId().equals(slotId)
+                        && appointment.status() == AppointmentStatus.CONFIRMED);
+        if (occupied) {
+            throw new IllegalArgumentException("Slot is already booked.");
         }
     }
 
