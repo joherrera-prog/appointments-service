@@ -48,6 +48,93 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 The Maven Wrapper downloads Maven 3.10.0 when needed.
 
+## Local PostgreSQL setup (Module 4)
+
+Docker Compose runs PostgreSQL 17 on your computer for the database exercises.
+You can connect to it from IntelliJ IDEA Ultimate and run SQL queries. The
+Module 3 terminal application still stores its appointments in memory.
+
+### Start PostgreSQL
+
+1. Start Docker Desktop and wait for the engine to finish starting.
+
+2. In the project root, next to `compose.yaml`, create a file named `.env`.
+   For a new database, choose a local password and replace the placeholder
+   below before the first startup. Git ignores `.env` so the password stays
+   out of the repository.
+
+   ```dotenv
+   POSTGRES_DB=appointments_db
+   POSTGRES_USER=appointments_user
+   POSTGRES_PASSWORD=replace_with_your_local_password
+   POSTGRES_PORT=5432
+   ```
+
+3. From the project root, validate the Compose configuration. The `--quiet`
+   option prints nothing when validation succeeds.
+
+   ```bash
+   docker compose config --quiet
+   ```
+
+4. Start the database service. The `-d` option runs it in the background so
+   you can keep using the terminal. Docker downloads the image on the first run.
+
+   ```bash
+   docker compose up -d
+   ```
+
+5. Check the service status and port mapping.
+
+   ```bash
+   docker compose ps
+   ```
+
+   The `db` service should show `Up`. With the example settings, the `PORTS`
+   column should show `127.0.0.1:5432->5432/tcp`. This lets an application on
+   your computer reach PostgreSQL through port `5432`.
+
+### Connect from IntelliJ IDEA Ultimate
+
+Open **View → Tool Windows → Database**, click **+**, and select
+**Data Source → PostgreSQL**. If IntelliJ shows **Driver: Not downloaded**,
+click **Download**. The driver lets IntelliJ communicate with PostgreSQL.
+
+| Field | Value |
+| --- | --- |
+| Name | `appointments-postgres` |
+| Host | `127.0.0.1` |
+| Port | `5432`, or the value you chose for `POSTGRES_PORT` |
+| Database | `appointments_db`, or the value you chose for `POSTGRES_DB` |
+| User | `appointments_user`, or the value you chose for `POSTGRES_USER` |
+| Password | The password used when PostgreSQL first initialized this database |
+
+Click **Test Connection**. After the test succeeds, click **OK** to save the
+connection. Open its SQL console and run the following read-only query to
+confirm which database and user IntelliJ is connected to:
+
+```sql
+SELECT current_database(), current_user;
+```
+
+With the example settings, the result is one row containing `appointments_db`
+and `appointments_user`.
+
+### Stop PostgreSQL and keep the data
+
+To stop and remove the container while keeping the database in its named
+volume, run:
+
+```bash
+docker compose down
+```
+
+The next `docker compose up -d` reuses the `postgres_data` volume. PostgreSQL
+also keeps the database user's existing password in that volume. If you edit
+`POSTGRES_PASSWORD` in `.env` after the first startup, use the existing
+database password to connect. To set a new password for that user, change it
+in PostgreSQL and update your local connection settings to match.
+
 ## Build and verification
 
 ```bash
@@ -128,7 +215,7 @@ move occupies the new slot and releases the previous one if it is still
 published and future. A rejected move leaves the existing booking unchanged.
 Selecting the currently booked slot again is rejected because it is occupied.
 
-To cancel your appointment before exiting the interactive session:
+To cancel your appointment before exiting the session:
 
 ```text
 appointment cancel --client CLIENT_ID --appointment APPOINTMENT_ID
@@ -139,7 +226,7 @@ availability list --professional PROFESSIONAL_ID
 Cancellation retains the appointment ID, booking code, client and slot. Its status
 becomes `CANCELLED` and the slot becomes available only when still published and
 future. Repeating cancellation is safe and leaves the cancelled record unchanged,
-including when another client has booked that slot afterwards. It does not affect
+including when another client has booked the slot afterwards. It does not affect
 the replacement booking. A different client cannot cancel the appointment.
 
 To withdraw a slot that has no confirmed appointment:
@@ -149,11 +236,11 @@ availability withdraw --professional PROFESSIONAL_ID --slot SLOT_ID
 availability list --professional PROFESSIONAL_ID
 ```
 
-The slot must belong to that registered professional. A confirmed booking prevents
-withdrawal; after cancellation, withdrawal is allowed. Withdrawal sets the stored
-slot to unpublished without deleting it or its appointment history. Repeating
-withdrawal is safe. A withdrawn slot cannot receive new bookings. Publishing that
-same future start again reuses the retained slot ID.
+The slot must belong to the acting professional. Without a confirmed appointment,
+withdrawal sets the stored slot to unpublished without deleting it or its
+appointment history. Repeating withdrawal is safe. A withdrawn slot cannot
+receive new bookings. Publishing that same future start again reuses the retained
+slot ID.
 
 Professionals can view their calendar with optional filters:
 
@@ -167,9 +254,9 @@ calendar list --professional PROFESSIONAL_ID --date YYYY-MM-DD --status CANCELLE
 Replace `YYYY-MM-DD` with an actual date. Without filters, the calendar includes
 confirmed and cancelled appointments, both past and future, belonging only to
 that professional. The date selects the appointment's start day in the
-professional's currently configured time zone. Date and status filters can be
-combined. Each row includes the booking code, client ID/name, start/end times
-and status. An unmatched query prints `Calendar appointments: 0`.
+professional's currently configured time zone. Each row includes the booking
+code, client ID/name, slot start and end times, and status. The date and status
+filters can be combined. An unmatched query prints `Calendar appointments: 0`.
 
 Professionals can also cancel an appointment belonging to their own calendar:
 
@@ -179,10 +266,9 @@ calendar list --professional PROFESSIONAL_ID --status CANCELLED
 availability list --professional PROFESSIONAL_ID
 ```
 
-This retains the appointment ID, booking code, client and slot, changes its
-status to `CANCELLED` and safely leaves already-cancelled records unchanged.
-The slot becomes available only when still published and future. The professional
-can subsequently withdraw it through `availability withdraw`. Cancellation does
+This retains the appointment ID, booking code, client and slot, changes confirmed
+status to cancelled, and safely leaves already-cancelled records unchanged.
+The released slot can then be withdrawn if still eligible. Cancellation does
 not republish a withdrawn slot, affect a replacement booking or remove history.
 Another registered professional cannot cancel the appointment.
 
@@ -190,7 +276,7 @@ To permanently remove a cancelled appointment from its professional's calendar:
 
 ```text
 calendar delete --professional PROFESSIONAL_ID --appointment APPOINTMENT_ID
-calendar list --professional PROFESSIONAL_ID
+calendar list --professional PROFESSIONAL_ID --status CANCELLED
 appointment list --client CLIENT_ID
 ```
 
@@ -262,20 +348,19 @@ Repository list results are immutable snapshots.
 - Rescheduling requires the requesting client to own a confirmed appointment.
   The replacement slot must belong to the same professional and be published,
   future and unoccupied. All checks run before the record is replaced.
-- Client cancellation requires the registered client to own the appointment.
-  It retains the record and its identity, changes confirmed status to cancelled
-  and safely leaves already-cancelled records unchanged.
+- Client cancellation requires the registered client to own the appointment. It
+  retains the record and its identity, changes confirmed status to cancelled,
+  and safely handles repeated cancellation.
 - Professional calendar queries require a registered professional, include only
-  appointments linked to that professional's slots and support optional date
+  appointments linked to that professional's slots, and support optional date
   and status filters. Dates and displayed times use the professional's current
   zone; results are ordered by start instant and returned as immutable snapshots.
-- Professional cancellation requires the appointment's slot to belong to the
-  registered acting professional. It preserves appointment identity/history,
-  safely handles repeated cancellation and shares the repository lock order
-  with client actions. The released slot can then be withdrawn separately.
+- Professional cancellation requires the registered professional to own the
+  appointment's slot. It retains identity/history and shares the repository
+  lock order with client actions.
 - Permanent appointment deletion requires the registered professional to own the
-  appointment's calendar and the stored status to be cancelled. Deletion removes
-  both appointment indexes and leaves people, slots and other records unchanged.
+  appointment's slot. Only cancelled records can be deleted. Both lookup indexes
+  are updated, preserving all clients, professionals and slots.
 - Rejected operations preserve existing data.
 - Concurrent booking/rescheduling attempts for one slot produce at most one
   successful reservation of that slot.
