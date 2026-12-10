@@ -18,3 +18,13 @@ buildNumber.properties
 # IntelliJ IDEA
 .idea/
 *.iml
+
+
+# macOS
+.DS_Store
+
+# Local database
+appointments.db
+
+# Local credentials
+.env
