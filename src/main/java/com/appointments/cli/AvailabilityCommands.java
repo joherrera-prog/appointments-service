@@ -2,19 +2,24 @@ package com.appointments.cli;
 
 import com.appointments.domain.AvailabilitySlot;
 import com.appointments.service.AvailabilityService;
+import java.io.PrintWriter;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import picocli.CommandLine;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.Spec;
 
 @Command(
         name = "availability",
         mixinStandardHelpOptions = true,
         description = "Publish, withdraw and view appointment availability.")
 public final class AvailabilityCommands implements Runnable {
+
+    @Spec
+    private CommandSpec spec;
 
     private final AvailabilityService availabilityService;
 
@@ -25,7 +30,7 @@ public final class AvailabilityCommands implements Runnable {
 
     @Override
     public void run() {
-        new CommandLine(this).usage(System.out);
+        spec.commandLine().usage(spec.commandLine().getOut());
     }
 
     @Command(
@@ -44,7 +49,7 @@ public final class AvailabilityCommands implements Runnable {
         AvailabilitySlot slot = availabilityService.publish(
                 professionalId, professionalId, start);
 
-        System.out.println("Availability published.");
+        spec.commandLine().getOut().println("Availability published.");
         printSlot(slot);
         return 0;
     }
@@ -60,7 +65,7 @@ public final class AvailabilityCommands implements Runnable {
                     paramLabel = "SLOT_ID") UUID slotId) {
 
         AvailabilitySlot slot = availabilityService.withdraw(professionalId, slotId);
-        System.out.println("Availability withdrawn.");
+        spec.commandLine().getOut().println("Availability withdrawn.");
         printSlot(slot);
         return 0;
     }
@@ -76,20 +81,22 @@ public final class AvailabilityCommands implements Runnable {
         List<AvailabilitySlot> slots =
                 availabilityService.findAvailable(professionalId);
 
-        System.out.println("Available slots: " + slots.size());
+        PrintWriter out = spec.commandLine().getOut();
+        out.println("Available slots: " + slots.size());
 
         for (AvailabilitySlot slot : slots) {
             printSlot(slot);
-            System.out.println();
+            out.println();
         }
 
         return 0;
     }
 
     private void printSlot(AvailabilitySlot slot) {
-        System.out.println("Slot ID: " + slot.id());
-        System.out.println("Professional ID: " + slot.professionalId());
-        System.out.println("Start: " + slot.start());
-        System.out.println("End: " + slot.end());
+        PrintWriter out = spec.commandLine().getOut();
+        out.println("Slot ID: " + slot.id());
+        out.println("Professional ID: " + slot.professionalId());
+        out.println("Start: " + slot.start());
+        out.println("End: " + slot.end());
     }
 }

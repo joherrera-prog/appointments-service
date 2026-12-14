@@ -94,6 +94,74 @@ Module 3 terminal application still stores its appointments in memory.
    column should show `127.0.0.1:5432->5432/tcp`. This lets an application on
    your computer reach PostgreSQL through port `5432`.
 
+### Initialize and verify the schema
+
+Compose mounts [db/schema.sql](db/schema.sql) as a read-only file at
+`/docker-entrypoint-initdb.d/01-schema.sql`. When PostgreSQL starts with an
+empty data directory, it runs the script inside a transaction. The script
+creates five tables and a partial unique index that allows at most one
+confirmed appointment per slot. See the [relational model](RELATIONAL_MODEL.md)
+for the diagram and constraints.
+
+After PostgreSQL reports that it is ready, list the tables in the public schema
+using the example database and user above.
+
+```bash
+docker compose exec db psql -U appointments_user -d appointments_db -c "\dt public.*"
+```
+
+Expect `appointments`, `availability_slots`, `clients`, `professional_profiles`
+and `professionals`.
+
+PostgreSQL skips initialization when the volume already contains a database.
+If the volume predates the schema, run the following command from the project
+root to create missing tables and the index. The script uses `IF NOT EXISTS`
+and leaves existing definitions in place. Changes to those definitions require
+a migration.
+
+```bash
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U appointments_user -d appointments_db < db/schema.sql
+```
+
+To check persistence, record the appointment count, run `docker compose down` and then
+`docker compose up -d`, and run the same query again. The counts should match if there
+were no intervening changes.
+
+```sql
+SELECT COUNT(*) FROM appointments;
+```
+
+### Verify a fresh installation in a separate volume
+
+Choose an unused Compose project name. The example uses
+`appointments-schema-test` to give the test instance its own volume and
+network. The one-off container uses its internal PostgreSQL port, so the
+regular service can keep running.
+
+```bash
+docker compose -p appointments-schema-test run --rm -d --name appointments-postgres-test db
+docker logs appointments-postgres-test
+```
+
+Wait for the log to show `01-schema.sql`, five `CREATE TABLE` messages,
+`CREATE INDEX`, `COMMIT`, and the final server startup. Then check the table
+list and confirm that the new instance contains zero appointments.
+
+```bash
+docker exec appointments-postgres-test psql -U appointments_user -d appointments_db -c "\dt public.*"
+docker exec appointments-postgres-test psql -U appointments_user -d appointments_db -c "SELECT COUNT(*) FROM appointments;"
+```
+
+After verification, stop the temporary container. The `--rm` option removes it
+on exit. The last two commands permanently remove the disposable test volume
+and its network. Use these exact names only for the test resources created above.
+
+```bash
+docker stop appointments-postgres-test
+docker volume rm appointments-schema-test_postgres_data
+docker network rm appointments-schema-test_default
+```
+
 ### Connect from IntelliJ IDEA Ultimate
 
 Open **View → Tool Windows → Database**, click **+**, and select

@@ -2,19 +2,24 @@ package com.appointments.cli;
 
 import com.appointments.domain.Client;
 import com.appointments.service.ClientService;
+import java.io.PrintWriter;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import picocli.CommandLine;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
+import picocli.CommandLine.Spec;
 
 @Command(
         name = "client",
         mixinStandardHelpOptions = true,
         description = "Register and view clients.")
 public final class ClientCommands implements Runnable {
+
+    @Spec
+    private CommandSpec spec;
 
     private final ClientService clientService;
 
@@ -25,7 +30,7 @@ public final class ClientCommands implements Runnable {
 
     @Override
     public void run() {
-        new CommandLine(this).usage(System.out);
+        spec.commandLine().usage(spec.commandLine().getOut());
     }
 
     @Command(
@@ -51,7 +56,7 @@ public final class ClientCommands implements Runnable {
         Optional<Client> client = clientService.findById(id);
 
         if (client.isEmpty()) {
-            System.err.println("Client not found.");
+            spec.commandLine().getErr().println("Client not found.");
             return 1;
         }
 
@@ -60,8 +65,9 @@ public final class ClientCommands implements Runnable {
     }
 
     private void printClient(Client client) {
-        System.out.println("Client ID: " + client.id());
-        System.out.println("Name: " + client.name());
-        System.out.println("Email: " + client.email());
+        PrintWriter out = spec.commandLine().getOut();
+        out.println("Client ID: " + client.id());
+        out.println("Name: " + client.name());
+        out.println("Email: " + client.email());
     }
 }

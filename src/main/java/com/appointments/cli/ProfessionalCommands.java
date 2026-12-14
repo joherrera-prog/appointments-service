@@ -2,20 +2,25 @@ package com.appointments.cli;
 
 import com.appointments.domain.Professional;
 import com.appointments.service.ProfessionalService;
+import java.io.PrintWriter;
 import java.time.ZoneId;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import picocli.CommandLine;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
+import picocli.CommandLine.Spec;
 
 @Command(
         name = "professional",
         mixinStandardHelpOptions = true,
         description = "Register and view professionals.")
 public final class ProfessionalCommands implements Runnable {
+
+    @Spec
+    private CommandSpec spec;
 
     private final ProfessionalService professionalService;
 
@@ -26,7 +31,7 @@ public final class ProfessionalCommands implements Runnable {
 
     @Override
     public void run() {
-        new CommandLine(this).usage(System.out);
+        spec.commandLine().usage(spec.commandLine().getOut());
     }
 
     @Command(
@@ -54,7 +59,7 @@ public final class ProfessionalCommands implements Runnable {
         Optional<Professional> professional = professionalService.findById(id);
 
         if (professional.isEmpty()) {
-            System.err.println("Professional not found.");
+            spec.commandLine().getErr().println("Professional not found.");
             return 1;
         }
 
@@ -63,8 +68,9 @@ public final class ProfessionalCommands implements Runnable {
     }
 
     private void printProfessional(Professional professional) {
-        System.out.println("Professional ID: " + professional.id());
-        System.out.println("Name: " + professional.name());
-        System.out.println("Time zone: " + professional.timeZone().getId());
+        PrintWriter out = spec.commandLine().getOut();
+        out.println("Professional ID: " + professional.id());
+        out.println("Name: " + professional.name());
+        out.println("Time zone: " + professional.timeZone().getId());
     }
 }

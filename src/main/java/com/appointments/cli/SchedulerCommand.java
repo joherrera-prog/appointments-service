@@ -8,15 +8,19 @@ import com.appointments.repository.memory.InMemoryAppointmentRepository;
 import com.appointments.repository.memory.InMemoryAvailabilitySlotRepository;
 import com.appointments.repository.memory.InMemoryClientRepository;
 import com.appointments.repository.memory.InMemoryProfessionalRepository;
+import com.appointments.service.AppointmentService;
 import com.appointments.service.AvailabilityService;
 import com.appointments.service.ClientService;
 import com.appointments.service.ProfessionalService;
 import com.appointments.service.ProfessionalCalendarService;
 import java.io.IOException;
 import java.time.Clock;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
-import com.appointments.service.AppointmentService;
+import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Spec;
 
 @Command(
         name = "appointments",
@@ -25,6 +29,11 @@ import com.appointments.service.AppointmentService;
         subcommands = CommandLine.HelpCommand.class,
         description = "Manage professional availability and appointment bookings.")
 public final class SchedulerCommand implements Runnable {
+
+    private static final Logger LOG = Logger.getLogger(SchedulerCommand.class.getName());
+
+    @Spec
+    private CommandSpec spec;
 
     public static void main(String[] args) throws IOException {
         if (args.length == 0) {
@@ -38,7 +47,7 @@ public final class SchedulerCommand implements Runnable {
 
     @Override
     public void run() {
-        System.out.println("Type 'help' to see the available commands.");
+        spec.commandLine().getOut().println("Type 'help' to see the available commands.");
     }
 
     static CommandLine createCommandLine() {
@@ -70,6 +79,7 @@ public final class SchedulerCommand implements Runnable {
                 "availability", new AvailabilityCommands(availabilityService));
 
         commandLine.setExecutionExceptionHandler((exception, command, parseResult) -> {
+            LOG.log(Level.FINE, "Command failed: " + command.getCommandName(), exception);
             command.getErr().println("Error: " + exception.getMessage());
             return 1;
         });
