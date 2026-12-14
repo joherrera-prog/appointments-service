@@ -18,8 +18,11 @@ import java.time.Clock;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.UUID;
+import java.util.logging.Logger;
 
 public final class App {
+
+    private static final Logger LOG = Logger.getLogger(App.class.getName());
 
     private App() {
         // Prevent instantiation of the application entry point.
@@ -74,23 +77,23 @@ public final class App {
         AvailabilitySlot publishedSlot = availabilityService.publish(
                 professional.id(), professional.id(), start);
 
-        System.out.println("Professional: " + professional.name());
-        System.out.println("Client: " + client.name());
-        System.out.println("Start: " + publishedSlot.start());
-        System.out.println("End: " + publishedSlot.end());
+        LOG.info("Professional: " + professional.name());
+        LOG.info("Client: " + client.name());
+        LOG.info("Start: " + publishedSlot.start());
+        LOG.info("End: " + publishedSlot.end());
 
-        System.out.println("Available slots before booking: "
+        LOG.info("Available slots before booking: "
                 + availabilityService.findAvailable(professional.id()).size());
 
         // Reserve the published slot for the registered client.
         Appointment appointment = appointmentService.book(
                 client.id(), professional.id(), publishedSlot.id());
 
-        System.out.println("Appointment ID: " + appointment.id());
-        System.out.println("Booking code: " + appointment.bookingCode());
-        System.out.println("Status: " + appointment.status());
+        LOG.info("Appointment ID: " + appointment.id());
+        LOG.info("Booking code: " + appointment.bookingCode());
+        LOG.info("Status: " + appointment.status());
 
-        System.out.println("Available slots after booking: "
+        LOG.info("Available slots after booking: "
                 + availabilityService.findAvailable(professional.id()).size());
 
         // Attempt to reserve the same slot again.
@@ -98,10 +101,10 @@ public final class App {
             appointmentService.book(
                     client.id(), professional.id(), publishedSlot.id());
         } catch (IllegalArgumentException exception) {
-            System.out.println("Second booking rejected: " + exception.getMessage());
+            LOG.warning("Second booking rejected: " + exception.getMessage());
         }
 
-        System.out.println("Stored appointments: "
+        LOG.info("Stored appointments: "
                 + appointmentRepository.findAll().size());
     }
 }

@@ -3,18 +3,23 @@ package com.appointments.cli;
 import com.appointments.domain.Appointment;
 import com.appointments.service.AppointmentService;
 import com.appointments.service.dto.AppointmentSummary;
+import java.io.PrintWriter;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import picocli.CommandLine;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.Spec;
 
 @Command(
         name = "appointment",
         mixinStandardHelpOptions = true,
         description = "Book, view, reschedule and cancel appointments.")
 public final class AppointmentCommands implements Runnable {
+
+    @Spec
+    private CommandSpec spec;
 
     private final AppointmentService appointmentService;
 
@@ -25,7 +30,7 @@ public final class AppointmentCommands implements Runnable {
 
     @Override
     public void run() {
-        new CommandLine(this).usage(System.out);
+        spec.commandLine().usage(spec.commandLine().getOut());
     }
 
     @Command(
@@ -44,7 +49,7 @@ public final class AppointmentCommands implements Runnable {
         Appointment appointment = appointmentService.book(
                 clientId, professionalId, slotId);
 
-        System.out.println("Appointment confirmed.");
+        spec.commandLine().getOut().println("Appointment confirmed.");
         printAppointment(appointment);
         return 0;
     }
@@ -62,7 +67,7 @@ public final class AppointmentCommands implements Runnable {
                     paramLabel = "NEW_SLOT_ID") UUID newSlotId) {
 
         Appointment appointment = appointmentService.reschedule(clientId, appointmentId, newSlotId);
-        System.out.println("Appointment rescheduled.");
+        spec.commandLine().getOut().println("Appointment rescheduled.");
         printAppointment(appointment);
         return 0;
     }
@@ -78,7 +83,7 @@ public final class AppointmentCommands implements Runnable {
                     paramLabel = "APPOINTMENT_ID") UUID appointmentId) {
 
         Appointment appointment = appointmentService.cancel(clientId, appointmentId);
-        System.out.println("Appointment cancelled.");
+        spec.commandLine().getOut().println("Appointment cancelled.");
         printAppointment(appointment);
         return 0;
     }
@@ -92,26 +97,28 @@ public final class AppointmentCommands implements Runnable {
                     paramLabel = "CLIENT_ID") UUID clientId) {
 
         List<AppointmentSummary> appointments = appointmentService.findByClientId(clientId);
-        System.out.println("Appointments: " + appointments.size());
+        PrintWriter out = spec.commandLine().getOut();
+        out.println("Appointments: " + appointments.size());
         for (AppointmentSummary appointment : appointments) {
-            System.out.println("Appointment ID: " + appointment.id());
-            System.out.println("Booking code: " + appointment.bookingCode());
-            System.out.println("Professional ID: " + appointment.professionalId());
-            System.out.println("Professional: " + appointment.professionalName());
-            System.out.println("Start: " + appointment.start());
-            System.out.println("End: " + appointment.end());
-            System.out.println("Status: " + appointment.status());
-            System.out.println();
+            out.println("Appointment ID: " + appointment.id());
+            out.println("Booking code: " + appointment.bookingCode());
+            out.println("Professional ID: " + appointment.professionalId());
+            out.println("Professional: " + appointment.professionalName());
+            out.println("Start: " + appointment.start());
+            out.println("End: " + appointment.end());
+            out.println("Status: " + appointment.status());
+            out.println();
         }
         return 0;
     }
 
     private void printAppointment(Appointment appointment) {
-        System.out.println("Appointment ID: " + appointment.id());
-        System.out.println("Booking code: " + appointment.bookingCode());
-        System.out.println("Client ID: " + appointment.clientId());
-        System.out.println("Slot ID: " + appointment.slotId());
-        System.out.println("Status: " + appointment.status());
+        PrintWriter out = spec.commandLine().getOut();
+        out.println("Appointment ID: " + appointment.id());
+        out.println("Booking code: " + appointment.bookingCode());
+        out.println("Client ID: " + appointment.clientId());
+        out.println("Slot ID: " + appointment.slotId());
+        out.println("Status: " + appointment.status());
     }
 
 }

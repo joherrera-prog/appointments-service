@@ -4,19 +4,24 @@ import com.appointments.domain.Appointment;
 import com.appointments.domain.AppointmentStatus;
 import com.appointments.service.ProfessionalCalendarService;
 import com.appointments.service.dto.ProfessionalCalendarEntry;
+import java.io.PrintWriter;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import picocli.CommandLine;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.Spec;
 
 @Command(
         name = "calendar",
         mixinStandardHelpOptions = true,
         description = "View and manage professional calendar appointments.")
 public final class CalendarCommands implements Runnable {
+
+    @Spec
+    private CommandSpec spec;
 
     private final ProfessionalCalendarService calendarService;
 
@@ -27,7 +32,7 @@ public final class CalendarCommands implements Runnable {
 
     @Override
     public void run() {
-        new CommandLine(this).usage(System.out);
+        spec.commandLine().usage(spec.commandLine().getOut());
     }
 
     @Command(
@@ -41,12 +46,13 @@ public final class CalendarCommands implements Runnable {
                     paramLabel = "APPOINTMENT_ID") UUID appointmentId) {
 
         Appointment appointment = calendarService.cancel(professionalId, appointmentId);
-        System.out.println("Appointment cancelled.");
-        System.out.println("Appointment ID: " + appointment.id());
-        System.out.println("Booking code: " + appointment.bookingCode());
-        System.out.println("Client ID: " + appointment.clientId());
-        System.out.println("Slot ID: " + appointment.slotId());
-        System.out.println("Status: " + appointment.status());
+        PrintWriter out = spec.commandLine().getOut();
+        out.println("Appointment cancelled.");
+        out.println("Appointment ID: " + appointment.id());
+        out.println("Booking code: " + appointment.bookingCode());
+        out.println("Client ID: " + appointment.clientId());
+        out.println("Slot ID: " + appointment.slotId());
+        out.println("Status: " + appointment.status());
         return 0;
     }
 
@@ -61,9 +67,10 @@ public final class CalendarCommands implements Runnable {
                     paramLabel = "APPOINTMENT_ID") UUID appointmentId) {
 
         Appointment deleted = calendarService.deleteCancelled(professionalId, appointmentId);
-        System.out.println("Cancelled appointment deleted.");
-        System.out.println("Appointment ID: " + deleted.id());
-        System.out.println("Booking code: " + deleted.bookingCode());
+        PrintWriter out = spec.commandLine().getOut();
+        out.println("Cancelled appointment deleted.");
+        out.println("Appointment ID: " + deleted.id());
+        out.println("Booking code: " + deleted.bookingCode());
         return 0;
     }
 
@@ -83,16 +90,17 @@ public final class CalendarCommands implements Runnable {
 
         List<ProfessionalCalendarEntry> appointments =
                 calendarService.findAppointments(professionalId, date, status);
-        System.out.println("Calendar appointments: " + appointments.size());
+        PrintWriter out = spec.commandLine().getOut();
+        out.println("Calendar appointments: " + appointments.size());
         for (ProfessionalCalendarEntry appointment : appointments) {
-            System.out.println("Appointment ID: " + appointment.id());
-            System.out.println("Booking code: " + appointment.bookingCode());
-            System.out.println("Client ID: " + appointment.clientId());
-            System.out.println("Client: " + appointment.clientName());
-            System.out.println("Start: " + appointment.start());
-            System.out.println("End: " + appointment.end());
-            System.out.println("Status: " + appointment.status());
-            System.out.println();
+            out.println("Appointment ID: " + appointment.id());
+            out.println("Booking code: " + appointment.bookingCode());
+            out.println("Client ID: " + appointment.clientId());
+            out.println("Client: " + appointment.clientName());
+            out.println("Start: " + appointment.start());
+            out.println("End: " + appointment.end());
+            out.println("Status: " + appointment.status());
+            out.println();
         }
         return 0;
     }

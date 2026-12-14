@@ -3,6 +3,7 @@ package com.appointments.cli;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,17 +14,18 @@ public final class ConsoleSession {
 
     public void start() throws IOException {
         CommandLine commandLine = SchedulerCommand.createCommandLine();
+        PrintWriter out = commandLine.getOut();
 
-        System.out.println("Appointment Scheduler");
-        System.out.println("Type 'help' for usage or 'exit' to quit.");
+        out.println("Appointment Scheduler");
+        out.println("Type 'help' for usage or 'exit' to quit.");
 
         // Read complete lines from the terminal.
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
 
             while (true) {
-                System.out.print("appointments> ");
-                System.out.flush();
+                out.print("appointments> ");
+                out.flush();
 
                 String line = reader.readLine();
 
@@ -36,7 +38,7 @@ public final class ConsoleSession {
                 try {
                     arguments = splitArguments(line);
                 } catch (IllegalArgumentException exception) {
-                    System.out.println("Invalid input: " + exception.getMessage());
+                    out.println("Invalid input: " + exception.getMessage());
                     continue;
                 }
 
@@ -57,7 +59,7 @@ public final class ConsoleSession {
             }
         }
 
-        System.out.println("Session closed. In-memory data is not saved.");
+        out.println("Session closed. In-memory data is not saved.");
     }
 
     // Preserve quoted text as a single argument.
