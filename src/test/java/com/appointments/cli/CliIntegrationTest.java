@@ -1,0 +1,278 @@
+package com.appointments.cli;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import picocli.CommandLine;
+
+// These tests exercise the public commands with real services and repositories.
+// Protect and restore the process streams used by the interactive terminal.
+@ResourceLock("SYSTEM_IN")
+@ResourceLock("SYSTEM_OUT")
+@ResourceLock("SYSTEM_ERR")
+class CliIntegrationTest {
+
+    private InputStream originalInput;
+    private PrintStream originalOutput;
+    private PrintStream originalError;
+    private PrintStream capturedOutput;
+    private PrintStream capturedError;
+    private ByteArrayOutputStream output;
+    private ByteArrayOutputStream error;
+    private CommandLine commandLine;
+
+    @BeforeEach
+    void captureTerminal() {
+        originalInput = System.in;
+        originalOutput = System.out;
+        originalError = System.err;
+        output = new ByteArrayOutputStream();
+        error = new ByteArrayOutputStream();
+        capturedOutput = new PrintStream(output, true, StandardCharsets.UTF_8);
+        capturedError = new PrintStream(error, true, StandardCharsets.UTF_8);
+        System.setOut(capturedOutput);
+        System.setErr(capturedError);
+        commandLine = SchedulerCommand.createCommandLine();
+    }
+
+    @AfterEach
+    void restoreTerminal() {
+        System.setIn(originalInput);
+        System.setOut(originalOutput);
+        System.setErr(originalError);
+        capturedOutput.close();
+        capturedError.close();
+    }
+
+    @Test
+    void completeWorkflowSharesStateAndRejectsDoubleBooking() {
+        Assertions.assertEquals(0, execute("professional", "register", "--name", "Tattoo artist"));
+        String professionalId = printedId("Professional ID");
+        Assertions.assertEquals(0, execute("client", "register", "--name", "Joe Herrera",
+                "--email", "joe@example.com"));
+        String clientId = printedId("Client ID");
+        ZonedDateTime start = ZonedDateTime.now(ZoneId.of("America/Mexico_City"))
+                .plusDays(2).withHour(10).withMinute(0).withSecond(0).withNano(0);
+
+        Assertions.assertEquals(0, execute("availability", "publish", "--professional",
+                professionalId, "--start", start.toString()));
+        String slotId = printedId("Slot ID");
+        Assertions.assertTrue(stdout().contains("Availability published."));
+        Assertions.assertEquals(0, execute("availability", "list", "--professional", professionalId));
+        Assertions.assertTrue(stdout().contains("Available slots: 1"));
+        Assertions.assertTrue(stdout().contains(slotId));
+
+        Assertions.assertEquals(0, execute("appointment", "book", "--client", clientId,
+                "--professional", professionalId, "--slot", slotId));
+        Assertions.assertTrue(stdout().contains("Appointment confirmed."));
+        Assertions.assertNotNull(UUID.fromString(printedId("Appointment ID")));
+        Assertions.assertTrue(stdout().contains("Booking code: APT-"));
+        Assertions.assertTrue(stdout().contains("Status: CONFIRMED"));
+        Assertions.assertEquals(0, execute("availability", "list", "--professional", professionalId));
+        Assertions.assertTrue(stdout().contains("Available slots: 0"));
+        Assertions.assertEquals(1, execute("appointment", "book", "--client", clientId,
+                "--professional", professionalId, "--slot", slotId));
+        Assertions.assertTrue(stderr().contains("Slot is already booked."));
+        Assertions.assertFalse(stdout().contains("Appointment confirmed."));
+    }
+
+    @Test
+    void registeredClientsCanBeFoundAfterOtherCommands() {
+        Assertions.assertEquals(0, execute("client", "register", "--name", "Joe Herrera",
+                "--email", "joe@example.com"));
+        String id = printedId("Client ID");
+        Assertions.assertEquals(0, execute("professional", "register", "--name", "Artist"));
+        Assertions.assertEquals(0, execute("client", "show", id));
+        Assertions.assertTrue(stdout().contains("Name: Joe Herrera"));
+        Assertions.assertTrue(stdout().contains("Email: joe@example.com"));
+        Assertions.assertTrue(stdout().contains(id));
+    }
+
+    @Test
+    void professionalsUseTheRequestedZoneAndResetToDefaultForTheNextCommand() {
+        Assertions.assertEquals(0, execute("professional", "register", "--name", "Paris artist",
+                "--time-zone", "Europe/Paris"));
+        String id = printedId("Professional ID");
+        Assertions.assertEquals(0, execute("professional", "show", id));
+        Assertions.assertTrue(stdout().contains("Time zone: Europe/Paris"));
+        Assertions.assertEquals(0, execute("professional", "register", "--name", "Mexico artist"));
+        Assertions.assertTrue(stdout().contains("Time zone: America/Mexico_City"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"client", "professional"})
+    void unknownPeopleReturnFailureWithoutInventingARecord(String group) {
+        Assertions.assertEquals(1, execute(group, "show", UUID.randomUUID().toString()));
+        Assertions.assertTrue(stderr().contains("not found."));
+        Assertions.assertFalse(stdout().contains("ID:"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "client register --name Joe",
+        "client register --email joe@example.com",
+        "professional register",
+        "availability list",
+        "availability publish --professional 00000000-0000-0000-0000-000000000001",
+        "appointment book",
+        "client show",
+        "professional show"})
+    void missingRequiredArgumentsReturnUsageErrors(String command) {
+        Assertions.assertEquals(2, execute(command.split(" ")));
+        Assertions.assertFalse(stderr().isBlank());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "client show invalid-id",
+        "professional show invalid-id",
+        "availability list --professional invalid-id",
+        "professional register --name Artist --time-zone Mars/Olympus",
+        "availability publish --professional 00000000-0000-0000-0000-000000000001 --start tomorrow"})
+    void malformedIdsZonesAndDatesReturnUsageErrors(String command) {
+        Assertions.assertEquals(2, execute(command.split(" ")));
+        Assertions.assertFalse(stderr().isBlank());
+    }
+
+    @Test
+    void requiredOptionsAreNotReusedFromThePreviousRegistration() {
+        Assertions.assertEquals(0, execute("client", "register", "--name", "Joe",
+                "--email", "joe@example.com"));
+        String existingId = printedId("Client ID");
+
+        Assertions.assertEquals(2, execute("client", "register", "--email", "ana@example.com"));
+        Assertions.assertFalse(stdout().contains("Client ID:"));
+        Assertions.assertEquals(0, execute("client", "show", existingId));
+        Assertions.assertTrue(stdout().contains("Name: Joe"));
+    }
+
+    @Test
+    void businessErrorsReturnFailureAndTheNextCommandStillWorks() {
+        Assertions.assertEquals(1, execute("client", "register", "--name", " ",
+                "--email", "joe@example.com"));
+        Assertions.assertTrue(stderr().contains("Client name must not be blank."));
+        Assertions.assertEquals(1, execute("availability", "list", "--professional",
+                UUID.randomUUID().toString()));
+        Assertions.assertTrue(stderr().contains("Professional does not exist."));
+        Assertions.assertEquals(0, execute("client", "register", "--name", "Joe",
+                "--email", "joe@example.com"));
+        Assertions.assertTrue(stdout().contains("Client ID:"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"client", "professional", "availability", "appointment"})
+    void commandGroupsOfferUsage(String group) {
+        Assertions.assertEquals(0, execute(group));
+        Assertions.assertTrue(stdout().contains("Usage:"));
+        Assertions.assertTrue(stdout().contains(group));
+    }
+
+    @Test
+    void rootOffersHelpVersionAndUnknownCommandFeedback() {
+        Assertions.assertEquals(0, execute("--help"));
+        Assertions.assertTrue(stdout().contains("Usage: appointments"));
+        Assertions.assertEquals(0, execute("--version"));
+        Assertions.assertTrue(stdout().contains("Appointment Scheduler"));
+        Assertions.assertEquals(2, execute("unknown-command"));
+        Assertions.assertFalse(stderr().isBlank());
+    }
+
+    @Test
+    void independentApplicationInstancesDoNotShareInMemoryRecords() {
+        Assertions.assertEquals(0, execute("client", "register", "--name", "Joe",
+                "--email", "joe@example.com"));
+        String id = printedId("Client ID");
+        commandLine = SchedulerCommand.createCommandLine();
+
+        Assertions.assertEquals(1, execute("client", "show", id));
+        Assertions.assertTrue(stderr().contains("Client not found."));
+    }
+
+    @Test
+    void interactiveSessionPreservesQuotesEscapesAndRecoversFromInputErrors() throws Exception {
+        String script = String.join("\n",
+                "",
+                "client register --name \"Joe Herrera\" --email joe@example.com",
+                "professional register --name 'Tattoo artist'",
+                "professional register --name Tattoo\\ artist",
+                "professional register --name \"Artist \\\"Joe\\\"\"",
+                "professional register --name \"\"",
+                "professional register --name \"Unclosed",
+                "professional register --name unfinished\\",
+                "unknown-command",
+                "professional register --name Recovered",
+                "exit",
+                "professional register --name NeverExecuted",
+                "");
+        runSession(script);
+
+        Assertions.assertTrue(stdout().contains("Name: Joe Herrera"));
+        Assertions.assertTrue(stdout().contains("Name: Tattoo artist"));
+        Assertions.assertTrue(stdout().contains("Name: Artist \"Joe\""));
+        Assertions.assertTrue(stdout().contains("Invalid input:"));
+        Assertions.assertTrue(stderr().contains("Professional name must not be blank."));
+        Assertions.assertTrue(stdout().contains("Name: Recovered"));
+        Assertions.assertFalse(stdout().contains("Name: NeverExecuted"));
+        Assertions.assertTrue(stdout().contains("Session closed. In-memory data is not saved."));
+    }
+
+    @Test
+    void separateInteractiveSessionsResetTheirRecords() throws Exception {
+        runSession("client register --name Joe --email joe@example.com\nquit\n");
+        String id = printedId("Client ID");
+        output.reset();
+        error.reset();
+
+        runSession("client show " + id + "\nexit\n");
+
+        Assertions.assertTrue(stderr().contains("Client not found."));
+        Assertions.assertTrue(stdout().contains("Session closed."));
+    }
+
+    @Test
+    void endOfInputClosesTheInteractiveSession() throws Exception {
+        runSession("professional register --name Artist\n");
+        Assertions.assertTrue(stdout().contains("Name: Artist"));
+        Assertions.assertTrue(stdout().contains("Session closed."));
+    }
+
+    private int execute(String... arguments) {
+        output.reset();
+        error.reset();
+        return commandLine.execute(arguments);
+    }
+
+    private void runSession(String script) throws Exception {
+        System.setIn(new ByteArrayInputStream(script.getBytes(StandardCharsets.UTF_8)));
+        new ConsoleSession().start();
+    }
+
+    private String printedId(String label) {
+        Matcher matcher = Pattern.compile(Pattern.quote(label) + ": ([0-9a-f-]{36})")
+                .matcher(stdout());
+        Assertions.assertTrue(matcher.find(), "Expected an ID after " + label);
+        return UUID.fromString(matcher.group(1)).toString();
+    }
+
+    private String stdout() {
+        return output.toString(StandardCharsets.UTF_8);
+    }
+
+    private String stderr() {
+        return error.toString(StandardCharsets.UTF_8);
+    }
+}

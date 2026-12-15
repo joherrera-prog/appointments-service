@@ -1,0 +1,53 @@
+package com.appointments.cli;
+
+import com.appointments.domain.Appointment;
+import com.appointments.service.AppointmentService;
+import java.util.Objects;
+import java.util.UUID;
+import picocli.CommandLine;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+
+@Command(
+        name = "appointment",
+        mixinStandardHelpOptions = true,
+        description = "Book appointments.")
+public final class AppointmentCommands implements Runnable {
+
+    private final AppointmentService appointmentService;
+
+    public AppointmentCommands(AppointmentService appointmentService) {
+        this.appointmentService = Objects.requireNonNull(
+                appointmentService, "Appointment service must not be null.");
+    }
+
+    @Override
+    public void run() {
+        new CommandLine(this).usage(System.out);
+    }
+
+    @Command(
+            name = "book",
+            mixinStandardHelpOptions = true,
+            description = "Book an available slot with automatic confirmation.")
+    public int book(
+            @Option(names = "--client", required = true,
+                    paramLabel = "CLIENT_ID") UUID clientId,
+            @Option(names = "--professional", required = true,
+                    paramLabel = "PROFESSIONAL_ID") UUID professionalId,
+            @Option(names = "--slot", required = true,
+                    paramLabel = "SLOT_ID") UUID slotId) {
+
+        // Delegate all booking checks and storage to the existing service.
+        Appointment appointment = appointmentService.book(
+                clientId, professionalId, slotId);
+
+        System.out.println("Appointment confirmed.");
+        System.out.println("Appointment ID: " + appointment.id());
+        System.out.println("Booking code: " + appointment.bookingCode());
+        System.out.println("Client ID: " + appointment.clientId());
+        System.out.println("Slot ID: " + appointment.slotId());
+        System.out.println("Status: " + appointment.status());
+        return 0;
+    }
+}
