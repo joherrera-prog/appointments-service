@@ -13,7 +13,7 @@ import picocli.CommandLine.Option;
 @Command(
         name = "appointment",
         mixinStandardHelpOptions = true,
-        description = "Book and view appointments.")
+        description = "Book, view and reschedule appointments.")
 public final class AppointmentCommands implements Runnable {
 
     private final AppointmentService appointmentService;
@@ -45,11 +45,25 @@ public final class AppointmentCommands implements Runnable {
                 clientId, professionalId, slotId);
 
         System.out.println("Appointment confirmed.");
-        System.out.println("Appointment ID: " + appointment.id());
-        System.out.println("Booking code: " + appointment.bookingCode());
-        System.out.println("Client ID: " + appointment.clientId());
-        System.out.println("Slot ID: " + appointment.slotId());
-        System.out.println("Status: " + appointment.status());
+        printAppointment(appointment);
+        return 0;
+    }
+
+    @Command(
+            name = "reschedule",
+            mixinStandardHelpOptions = true,
+            description = "Move a confirmed appointment to another available slot.")
+    public int reschedule(
+            @Option(names = "--client", required = true,
+                    paramLabel = "CLIENT_ID") UUID clientId,
+            @Option(names = "--appointment", required = true,
+                    paramLabel = "APPOINTMENT_ID") UUID appointmentId,
+            @Option(names = "--slot", required = true,
+                    paramLabel = "NEW_SLOT_ID") UUID newSlotId) {
+
+        Appointment appointment = appointmentService.reschedule(clientId, appointmentId, newSlotId);
+        System.out.println("Appointment rescheduled.");
+        printAppointment(appointment);
         return 0;
     }
 
@@ -74,6 +88,13 @@ public final class AppointmentCommands implements Runnable {
             System.out.println();
         }
         return 0;
+    }
+    private void printAppointment(Appointment appointment) {
+        System.out.println("Appointment ID: " + appointment.id());
+        System.out.println("Booking code: " + appointment.bookingCode());
+        System.out.println("Client ID: " + appointment.clientId());
+        System.out.println("Slot ID: " + appointment.slotId());
+        System.out.println("Status: " + appointment.status());
     }
 
 }
