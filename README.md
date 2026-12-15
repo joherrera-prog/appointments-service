@@ -21,6 +21,8 @@ with Java 21, a layered design, in-memory repositories and a picocli terminal UI
   professional while preserving appointment identity and booking code (US04).
 - Cancel a client's own appointment without deleting its record, release eligible
   slots and safely handle repeated cancellation (US05).
+- View a professional's appointment calendar with optional local-date and status
+  filters, client details and chronological ordering (US08).
 - Reject invalid or duplicate publications and invalid or occupied bookings.
 - Coordinate simultaneous operations through shared repository locks.
 - Run multiple commands in one interactive session using shared in-memory data.
@@ -49,7 +51,7 @@ The Maven Wrapper downloads Maven 3.10.0 when needed.
 ```
 
 This compiles the project, runs the tests, packages the application and executes
-Checkstyle, PMD and SpotBugs. The current suite contains 194 cases in 17 classes,
+Checkstyle, PMD and SpotBugs. The current suite contains 219 cases in 18 classes,
 including parameterized cases. Tests use JUnit Jupiter and real in-memory
 repositories; no running server or database is required.
 
@@ -149,6 +151,22 @@ slot to unpublished without deleting it or its appointment history. Repeating
 withdrawal is safe. A withdrawn slot cannot receive new bookings. Publishing that
 same future start again reuses the retained slot ID.
 
+Professionals can view their calendar with optional filters:
+
+```text
+calendar list --professional PROFESSIONAL_ID
+calendar list --professional PROFESSIONAL_ID --date YYYY-MM-DD
+calendar list --professional PROFESSIONAL_ID --status CONFIRMED
+calendar list --professional PROFESSIONAL_ID --date YYYY-MM-DD --status CANCELLED
+```
+
+Replace `YYYY-MM-DD` with an actual date. Without filters, the calendar includes
+confirmed and cancelled appointments, both past and future, belonging only to
+that professional. The date selects the appointment's start day in the
+professional's currently configured time zone. Date and status filters can be
+combined. Each row includes the booking code, client ID/name, start/end times
+and status. An unmatched query prints `Calendar appointments: 0`.
+
 After booking, the slot disappears from available results. A second booking of
 that slot is rejected. Use `help COMMAND` or `COMMAND --help` for usage, and `exit`
 or `quit` to close the session.
@@ -180,8 +198,8 @@ java -cp target/classes com.appointments.App
 | `domain` | Immutable records, required-data validation and state transitions. |
 | `repository` | Storage contracts. |
 | `repository.memory` | Synchronized Java Collections implementations. |
-| `service` | Registration, publication, availability queries and booking rules. |
-| `service.dto` | Read-only appointment summaries assembled for client queries. |
+| `service` | Registration, availability, booking rules and client/professional calendar queries. |
+| `service.dto` | Read-only summaries for client and professional calendar queries. |
 | `cli` | Command parsing, terminal input/output and session lifecycle. |
 
 Services receive repository interfaces and a `Clock` through constructors.
@@ -212,6 +230,10 @@ Repository list results are immutable snapshots.
 - Client cancellation requires the registered client to own the appointment.
   It retains the record and its identity, changes confirmed status to cancelled
   and safely leaves already-cancelled records unchanged.
+- Professional calendar queries require a registered professional, include only
+  appointments linked to that professional's slots and support optional date
+  and status filters. Dates and displayed times use the professional's current
+  zone; results are ordered by start instant and returned as immutable snapshots.
 - Rejected operations preserve existing data.
 - Concurrent booking/rescheduling attempts for one slot produce at most one
   successful reservation of that slot.
@@ -221,7 +243,6 @@ Repository list results are immutable snapshots.
 
 | ID | Planned use case |
 | --- | --- |
-| US08 | View the professional calendar. |
 | US09 | Cancel an appointment from the professional calendar. |
 | US10 | Delete a cancelled appointment. |
 
