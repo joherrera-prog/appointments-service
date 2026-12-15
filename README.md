@@ -11,6 +11,8 @@ with Java 21, a layered design, in-memory repositories and a picocli terminal UI
 
 - Register clients and professionals and retrieve them by ID.
 - Publish future one-hour slots in the professional's own calendar (US06).
+- Withdraw an owned slot without a confirmed appointment, retaining its record
+  and appointment history (US07).
 - List future, published, unoccupied slots in chronological order (US01).
 - Book a slot with automatic confirmation and unique ID/booking code (US02).
 - List a client's confirmed and cancelled appointments, including historical
@@ -23,9 +25,6 @@ with Java 21, a layered design, in-memory repositories and a picocli terminal UI
 - Coordinate simultaneous operations through shared repository locks.
 - Run multiple commands in one interactive session using shared in-memory data.
 - Verify domain, repository, service and terminal behavior with automated tests.
-
-The slot record also provides a withdrawal helper. Complete service/terminal
-availability withdrawal remains to be implemented.
 
 ## Requirements
 
@@ -50,7 +49,7 @@ The Maven Wrapper downloads Maven 3.10.0 when needed.
 ```
 
 This compiles the project, runs the tests, packages the application and executes
-Checkstyle, PMD and SpotBugs. The current suite contains 173 cases in 16 classes,
+Checkstyle, PMD and SpotBugs. The current suite contains 194 cases in 17 classes,
 including parameterized cases. Tests use JUnit Jupiter and real in-memory
 repositories; no running server or database is required.
 
@@ -137,6 +136,19 @@ future. Repeating cancellation is safe and leaves the cancelled record unchanged
 including when another client has booked that slot afterwards. It does not affect
 the replacement booking. A different client cannot cancel the appointment.
 
+To withdraw a slot that has no confirmed appointment:
+
+```text
+availability withdraw --professional PROFESSIONAL_ID --slot SLOT_ID
+availability list --professional PROFESSIONAL_ID
+```
+
+The slot must belong to that registered professional. A confirmed booking prevents
+withdrawal; after cancellation, withdrawal is allowed. Withdrawal sets the stored
+slot to unpublished without deleting it or its appointment history. Repeating
+withdrawal is safe. A withdrawn slot cannot receive new bookings. Publishing that
+same future start again reuses the retained slot ID.
+
 After booking, the slot disappears from available results. A second booking of
 that slot is rejected. Use `help COMMAND` or `COMMAND --help` for usage, and `exit`
 or `quit` to close the session.
@@ -184,6 +196,10 @@ Repository list results are immutable snapshots.
 - The same professional cannot publish duplicate slots for one instant.
 - Different zone representations of the same instant count as a duplicate.
 - Withdrawn slots can be republished while retaining their ID.
+- Withdrawal requires the registered professional to own the slot and rejects
+  slots referenced by a confirmed appointment. It preserves slots and appointment
+  records, safely leaves already-withdrawn slots unpublished and is coordinated
+  with booking/rescheduling through shared repository locks.
 - Availability includes only future, published slots without a confirmed booking.
 - Displayed start/end times use the professional's time zone.
 - Booking requires registered client/professional IDs and an existing slot owned
@@ -205,7 +221,6 @@ Repository list results are immutable snapshots.
 
 | ID | Planned use case |
 | --- | --- |
-| US07 | Withdraw professional availability. |
 | US08 | View the professional calendar. |
 | US09 | Cancel an appointment from the professional calendar. |
 | US10 | Delete a cancelled appointment. |
