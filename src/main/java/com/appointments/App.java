@@ -18,12 +18,12 @@ import java.time.Clock;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.UUID;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
 
-public final class App {
-
-    private App() {
-        // Prevent instantiation of the application entry point.
-    }
+// Enable automatic configuration and component discovery.
+@SpringBootApplication
+public class App {
 
     public static void main(String[] args) {
         // Create the shared in-memory repositories used by both services.
@@ -103,5 +103,7 @@ public final class App {
 
         System.out.println("Stored appointments: "
                 + appointmentRepository.findAll().size());
+        // Start Spring and the embedded HTTP server.
+        SpringApplication.run(App.class, args);
     }
 }
