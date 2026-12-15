@@ -1,5 +1,6 @@
 package com.appointments.cli;
 
+import com.appointments.domain.Appointment;
 import com.appointments.domain.AppointmentStatus;
 import com.appointments.service.ProfessionalCalendarService;
 import com.appointments.service.dto.ProfessionalCalendarEntry;
@@ -14,7 +15,7 @@ import picocli.CommandLine.Option;
 @Command(
         name = "calendar",
         mixinStandardHelpOptions = true,
-        description = "View the professional appointment calendar.")
+        description = "View and manage professional calendar appointments.")
 public final class CalendarCommands implements Runnable {
 
     private final ProfessionalCalendarService calendarService;
@@ -27,6 +28,26 @@ public final class CalendarCommands implements Runnable {
     @Override
     public void run() {
         new CommandLine(this).usage(System.out);
+    }
+
+    @Command(
+            name = "cancel",
+            mixinStandardHelpOptions = true,
+            description = "Cancel an appointment in your professional calendar, keeping its history.")
+    public int cancel(
+            @Option(names = "--professional", required = true,
+                    paramLabel = "PROFESSIONAL_ID") UUID professionalId,
+            @Option(names = "--appointment", required = true,
+                    paramLabel = "APPOINTMENT_ID") UUID appointmentId) {
+
+        Appointment appointment = calendarService.cancel(professionalId, appointmentId);
+        System.out.println("Appointment cancelled.");
+        System.out.println("Appointment ID: " + appointment.id());
+        System.out.println("Booking code: " + appointment.bookingCode());
+        System.out.println("Client ID: " + appointment.clientId());
+        System.out.println("Slot ID: " + appointment.slotId());
+        System.out.println("Status: " + appointment.status());
+        return 0;
     }
 
     @Command(
