@@ -7,11 +7,16 @@ import com.appointments.repository.AppointmentRepository;
 import com.appointments.repository.AvailabilitySlotRepository;
 import com.appointments.repository.ClientRepository;
 import com.appointments.repository.ProfessionalRepository;
+import com.appointments.domain.Professional;
+import com.appointments.service.dto.AppointmentSummary;
 import java.time.Clock;
+import java.time.ZonedDateTime;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-// Coordinate appointment reservations and enforce the booking rules.
+// Coordinate appointment bookings and client queries.
 public final class AppointmentService {
 
     private final ClientRepository clientRepository;
@@ -81,6 +86,40 @@ public final class AppointmentService {
                 return appointmentRepository.save(appointment);
             }
         }
+    }
+
+    // Include both statuses and historical appointments belonging to this client.
+    public List<AppointmentSummary> findByClientId(UUID clientId) {
+        Objects.requireNonNull(clientId, "Client ID must not be null.");
+        if (clientRepository.findById(clientId).isEmpty()) {
+            throw new IllegalArgumentException("Client does not exist.");
+        }
+
+        // Preserve the lock order already used by bookings and availability queries.
+        synchronized (slotRepository) {
+            synchronized (appointmentRepository) {
+                return appointmentRepository.findAll().stream()
+                        .filter(appointment -> appointment.clientId().equals(clientId))
+                        .map(this::toSummary)
+                        .sorted(Comparator.comparing(summary -> summary.start().toInstant()))
+                        .toList();
+            }
+        }
+    }
+
+    private AppointmentSummary toSummary(Appointment appointment) {
+        AvailabilitySlot slot = slotRepository.findById(appointment.slotId())
+                .orElseThrow(() -> new IllegalStateException(
+                        "Appointment slot does not exist."));
+        Professional professional = professionalRepository.findById(slot.professionalId())
+                .orElseThrow(() -> new IllegalStateException(
+                        "Appointment professional does not exist."));
+
+        // Express the same instants in the professional's currently configured zone.
+        ZonedDateTime start = slot.start().withZoneSameInstant(professional.timeZone());
+        ZonedDateTime end = slot.end().withZoneSameInstant(professional.timeZone());
+        return new AppointmentSummary(appointment.id(), appointment.bookingCode(),
+                professional.id(), professional.name(), start, end, appointment.status());
     }
 
     private void validateSlot(AvailabilitySlot slot, UUID professionalId) {

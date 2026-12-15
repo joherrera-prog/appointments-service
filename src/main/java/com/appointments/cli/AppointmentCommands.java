@@ -2,6 +2,8 @@ package com.appointments.cli;
 
 import com.appointments.domain.Appointment;
 import com.appointments.service.AppointmentService;
+import com.appointments.service.dto.AppointmentSummary;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import picocli.CommandLine;
@@ -11,7 +13,7 @@ import picocli.CommandLine.Option;
 @Command(
         name = "appointment",
         mixinStandardHelpOptions = true,
-        description = "Book appointments.")
+        description = "Book and view appointments.")
 public final class AppointmentCommands implements Runnable {
 
     private final AppointmentService appointmentService;
@@ -50,4 +52,28 @@ public final class AppointmentCommands implements Runnable {
         System.out.println("Status: " + appointment.status());
         return 0;
     }
+
+    @Command(
+            name = "list",
+            mixinStandardHelpOptions = true,
+            description = "List a client's confirmed and cancelled appointments.")
+    public int list(
+            @Option(names = "--client", required = true,
+                    paramLabel = "CLIENT_ID") UUID clientId) {
+
+        List<AppointmentSummary> appointments = appointmentService.findByClientId(clientId);
+        System.out.println("Appointments: " + appointments.size());
+        for (AppointmentSummary appointment : appointments) {
+            System.out.println("Appointment ID: " + appointment.id());
+            System.out.println("Booking code: " + appointment.bookingCode());
+            System.out.println("Professional ID: " + appointment.professionalId());
+            System.out.println("Professional: " + appointment.professionalName());
+            System.out.println("Start: " + appointment.start());
+            System.out.println("End: " + appointment.end());
+            System.out.println("Status: " + appointment.status());
+            System.out.println();
+        }
+        return 0;
+    }
+
 }
