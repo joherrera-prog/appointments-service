@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-// Coordinate appointment bookings, rescheduling and client queries.
+// Coordinate appointment bookings, rescheduling, cancellations and client queries.
 public final class AppointmentService {
 
     private final ClientRepository clientRepository;
@@ -117,6 +117,35 @@ public final class AppointmentService {
                 // The record preserves ID, booking code, client and confirmed status.
                 // Moving its slot ID releases the old slot without changing publication.
                 return appointmentRepository.save(appointment.reschedule(newSlotId));
+            }
+        }
+    }
+
+    // Keep cancelled records and their booking codes; only confirmed records occupy slots.
+    public Appointment cancel(UUID clientId, UUID appointmentId) {
+        Objects.requireNonNull(clientId, "Client ID must not be null.");
+        Objects.requireNonNull(appointmentId, "Appointment ID must not be null.");
+        if (clientRepository.findById(clientId).isEmpty()) {
+            throw new IllegalArgumentException("Client does not exist.");
+        }
+
+        // Serialize with booking/rescheduling and use the same repository lock order.
+        synchronized (slotRepository) {
+            synchronized (appointmentRepository) {
+                Appointment appointment = appointmentRepository.findById(appointmentId)
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Appointment does not exist."));
+                if (!appointment.clientId().equals(clientId)) {
+                    throw new IllegalArgumentException(
+                            "Appointment does not belong to this client.");
+                }
+                if (appointment.status() == AppointmentStatus.CANCELLED) {
+                    return appointment;
+                }
+
+                // Availability queries derive the released slot from the new status.
+                // Do not republish a withdrawn slot or change its stored start time.
+                return appointmentRepository.save(appointment.cancel());
             }
         }
     }

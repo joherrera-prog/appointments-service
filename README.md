@@ -17,13 +17,15 @@ with Java 21, a layered design, in-memory repositories and a picocli terminal UI
   records, with professional details and local start/end times (US03).
 - Reschedule a confirmed appointment to another available slot for the same
   professional while preserving appointment identity and booking code (US04).
+- Cancel a client's own appointment without deleting its record, release eligible
+  slots and safely handle repeated cancellation (US05).
 - Reject invalid or duplicate publications and invalid or occupied bookings.
 - Coordinate simultaneous operations through shared repository locks.
 - Run multiple commands in one interactive session using shared in-memory data.
 - Verify domain, repository, service and terminal behavior with automated tests.
 
-The records also provide cancellation and withdrawal helpers. Complete
-service/terminal cancellation and withdrawal use cases remain to be implemented.
+The slot record also provides a withdrawal helper. Complete service/terminal
+availability withdrawal remains to be implemented.
 
 ## Requirements
 
@@ -48,7 +50,7 @@ The Maven Wrapper downloads Maven 3.10.0 when needed.
 ```
 
 This compiles the project, runs the tests, packages the application and executes
-Checkstyle, PMD and SpotBugs. The current suite contains 153 cases in 15 classes,
+Checkstyle, PMD and SpotBugs. The current suite contains 173 cases in 16 classes,
 including parameterized cases. Tests use JUnit Jupiter and real in-memory
 repositories; no running server or database is required.
 
@@ -121,6 +123,20 @@ move occupies the new slot and releases the previous one if it is still
 published and future. A rejected move leaves the existing booking unchanged.
 Selecting the currently booked slot again is rejected because it is occupied.
 
+To cancel your appointment before exiting the interactive session:
+
+```text
+appointment cancel --client CLIENT_ID --appointment APPOINTMENT_ID
+appointment list --client CLIENT_ID
+availability list --professional PROFESSIONAL_ID
+```
+
+Cancellation retains the appointment ID, booking code, client and slot. Its status
+becomes `CANCELLED` and the slot becomes available only when still published and
+future. Repeating cancellation is safe and leaves the cancelled record unchanged,
+including when another client has booked that slot afterwards. It does not affect
+the replacement booking. A different client cannot cancel the appointment.
+
 After booking, the slot disappears from available results. A second booking of
 that slot is rejected. Use `help COMMAND` or `COMMAND --help` for usage, and `exit`
 or `quit` to close the session.
@@ -177,6 +193,9 @@ Repository list results are immutable snapshots.
 - Rescheduling requires the requesting client to own a confirmed appointment.
   The replacement slot must belong to the same professional and be published,
   future and unoccupied. All checks run before the record is replaced.
+- Client cancellation requires the registered client to own the appointment.
+  It retains the record and its identity, changes confirmed status to cancelled
+  and safely leaves already-cancelled records unchanged.
 - Rejected operations preserve existing data.
 - Concurrent booking/rescheduling attempts for one slot produce at most one
   successful reservation of that slot.
@@ -186,7 +205,6 @@ Repository list results are immutable snapshots.
 
 | ID | Planned use case |
 | --- | --- |
-| US05 | Cancel a client's appointment. |
 | US07 | Withdraw professional availability. |
 | US08 | View the professional calendar. |
 | US09 | Cancel an appointment from the professional calendar. |

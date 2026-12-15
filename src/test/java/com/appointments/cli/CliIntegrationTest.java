@@ -148,6 +148,9 @@ class CliIntegrationTest {
         "appointment book",
         "appointment list",
         "appointment reschedule",
+        "appointment cancel",
+        "appointment cancel --client 00000000-0000-0000-0000-000000000001",
+        "appointment cancel --appointment 00000000-0000-0000-0000-000000000002",
         "appointment reschedule --client 00000000-0000-0000-0000-000000000001 --appointment 00000000-0000-0000-0000-000000000002",
         "appointment reschedule --client 00000000-0000-0000-0000-000000000001 --slot 00000000-0000-0000-0000-000000000003",
         "appointment reschedule --appointment 00000000-0000-0000-0000-000000000002 --slot 00000000-0000-0000-0000-000000000003",
@@ -162,6 +165,8 @@ class CliIntegrationTest {
     @ValueSource(strings = {
         "client show invalid-id",
         "appointment list --client invalid-id",
+        "appointment cancel --client invalid-id --appointment 00000000-0000-0000-0000-000000000002",
+        "appointment cancel --client 00000000-0000-0000-0000-000000000001 --appointment invalid-id",
         "appointment reschedule --client invalid-id --appointment 00000000-0000-0000-0000-000000000002 --slot 00000000-0000-0000-0000-000000000003",
         "appointment reschedule --client 00000000-0000-0000-0000-000000000001 --appointment invalid-id --slot 00000000-0000-0000-0000-000000000003",
         "appointment reschedule --client 00000000-0000-0000-0000-000000000001 --appointment 00000000-0000-0000-0000-000000000002 --slot invalid-id",
@@ -285,7 +290,7 @@ class CliIntegrationTest {
     }
 
     @Test
-    void appointmentHelpDescribesTheListCommandAndItsRequiredClient() {
+    void appointmentHelpDescribesQueriesReschedulingAndCancellation() {
         Assertions.assertEquals(0, execute("appointment", "--help"));
         Assertions.assertTrue(stdout().contains("list"));
         Assertions.assertTrue(stdout().contains("reschedule"));
@@ -295,6 +300,9 @@ class CliIntegrationTest {
         Assertions.assertTrue(stdout().contains("--client"));
         Assertions.assertTrue(stdout().contains("--appointment"));
         Assertions.assertTrue(stdout().contains("--slot"));
+        Assertions.assertEquals(0, execute("appointment", "cancel", "--help"));
+        Assertions.assertTrue(stdout().contains("--client"));
+        Assertions.assertTrue(stdout().contains("--appointment"));
     }
 
     @Test
@@ -350,6 +358,66 @@ class CliIntegrationTest {
         Assertions.assertTrue(stderr().contains("Slot is already booked."));
         Assertions.assertEquals(0, execute("appointment", "book", "--client", otherClientId,
                 "--professional", professionalId, "--slot", firstSlotId));
+    }
+
+    @Test
+    void cancellationRetainsHistoryAndRepeatedCancellationDoesNotAffectAReplacementBooking() {
+        Assertions.assertEquals(0, execute("professional", "register", "--name", "Artist"));
+        String professionalId = printedId("Professional ID");
+        Assertions.assertEquals(0, execute("client", "register", "--name", "Joe",
+                "--email", "joe@example.com"));
+        String clientId = printedId("Client ID");
+        Assertions.assertEquals(0, execute("client", "register", "--name", "Ana",
+                "--email", "ana@example.com"));
+        String otherClientId = printedId("Client ID");
+        ZonedDateTime start = ZonedDateTime.now(ZoneId.of("America/Mexico_City"))
+                .plusDays(2).withHour(10).withMinute(0).withSecond(0).withNano(0);
+        Assertions.assertEquals(0, execute("availability", "publish", "--professional",
+                professionalId, "--start", start.toString()));
+        String slotId = printedId("Slot ID");
+        Assertions.assertEquals(0, execute("appointment", "book", "--client", clientId,
+                "--professional", professionalId, "--slot", slotId));
+        String appointmentId = printedId("Appointment ID");
+        String bookingCode = stdout().lines()
+                .filter(line -> line.startsWith("Booking code: ")).findFirst().orElseThrow();
+
+        Assertions.assertEquals(1, execute("appointment", "cancel", "--client", otherClientId,
+                "--appointment", appointmentId));
+        Assertions.assertTrue(stderr().contains("Appointment does not belong to this client."));
+        Assertions.assertEquals(0, execute("appointment", "list", "--client", clientId));
+        Assertions.assertTrue(stdout().contains("Status: CONFIRMED"));
+        Assertions.assertEquals(1, execute("appointment", "cancel", "--client", clientId,
+                "--appointment", UUID.randomUUID().toString()));
+        Assertions.assertTrue(stderr().contains("Appointment does not exist."));
+
+        Assertions.assertEquals(0, execute("appointment", "cancel", "--client", clientId,
+                "--appointment", appointmentId));
+        Assertions.assertTrue(stdout().contains("Appointment cancelled."));
+        Assertions.assertEquals(appointmentId, printedId("Appointment ID"));
+        Assertions.assertTrue(stdout().contains(bookingCode));
+        Assertions.assertTrue(stdout().contains("Slot ID: " + slotId));
+        Assertions.assertTrue(stdout().contains("Status: CANCELLED"));
+        Assertions.assertEquals(0, execute("appointment", "list", "--client", clientId));
+        Assertions.assertTrue(stdout().contains("Appointments: 1"));
+        Assertions.assertTrue(stdout().contains(bookingCode));
+        Assertions.assertTrue(stdout().contains("Status: CANCELLED"));
+        Assertions.assertEquals(0, execute("availability", "list", "--professional", professionalId));
+        Assertions.assertTrue(stdout().contains("Available slots: 1"));
+        Assertions.assertTrue(stdout().contains(slotId));
+
+        Assertions.assertEquals(0, execute("appointment", "book", "--client", otherClientId,
+                "--professional", professionalId, "--slot", slotId));
+        String replacementId = printedId("Appointment ID");
+        Assertions.assertNotEquals(appointmentId, replacementId);
+        Assertions.assertEquals(0, execute("appointment", "cancel", "--client", clientId,
+                "--appointment", appointmentId));
+        Assertions.assertEquals(appointmentId, printedId("Appointment ID"));
+        Assertions.assertTrue(stdout().contains("Status: CANCELLED"));
+        Assertions.assertEquals(0, execute("availability", "list", "--professional", professionalId));
+        Assertions.assertTrue(stdout().contains("Available slots: 0"));
+        Assertions.assertEquals(0, execute("appointment", "list", "--client", otherClientId));
+        Assertions.assertTrue(stdout().contains("Appointment ID: " + replacementId));
+        Assertions.assertTrue(stdout().contains("Status: CONFIRMED"));
     }
 
     private int execute(String... arguments) {
