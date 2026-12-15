@@ -51,6 +51,23 @@ public final class CalendarCommands implements Runnable {
     }
 
     @Command(
+            name = "delete",
+            mixinStandardHelpOptions = true,
+            description = "Permanently delete a cancelled appointment from your calendar.")
+    public int delete(
+            @Option(names = "--professional", required = true,
+                    paramLabel = "PROFESSIONAL_ID") UUID professionalId,
+            @Option(names = "--appointment", required = true,
+                    paramLabel = "APPOINTMENT_ID") UUID appointmentId) {
+
+        Appointment deleted = calendarService.deleteCancelled(professionalId, appointmentId);
+        System.out.println("Cancelled appointment deleted.");
+        System.out.println("Appointment ID: " + deleted.id());
+        System.out.println("Booking code: " + deleted.bookingCode());
+        return 0;
+    }
+
+    @Command(
             name = "list",
             mixinStandardHelpOptions = true,
             description = "List calendar appointments, optionally filtering by date and status.")
