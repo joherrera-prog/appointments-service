@@ -1,5 +1,6 @@
 package com.appointments.cli;
 
+import com.appointments.repository.Repositories;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -10,6 +11,7 @@ import java.time.ZonedDateTime;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -252,6 +254,22 @@ class CliIntegrationTest {
 
         Assertions.assertEquals(1, execute("client", "show", id));
         Assertions.assertTrue(stderr().contains("Client not found."));
+    }
+
+    @Test
+    void jdbcStorageKeepsRecordsAcrossApplicationInstances() {
+        JdbcDataSource dataSource = new JdbcDataSource();
+        dataSource.setURL("jdbc:h2:mem:" + UUID.randomUUID()
+                + ";DB_CLOSE_DELAY=-1;INIT=RUNSCRIPT FROM 'classpath:db/h2-schema.sql'");
+        commandLine = SchedulerCommand.createCommandLine(Repositories.jdbc(dataSource));
+        Assertions.assertEquals(0, execute("client", "register", "--name", "Joe",
+                "--email", "joe@example.com"));
+        String id = printedId("Client ID");
+
+        commandLine = SchedulerCommand.createCommandLine(Repositories.jdbc(dataSource));
+
+        Assertions.assertEquals(0, execute("client", "show", id));
+        Assertions.assertTrue(stdout().contains("joe@example.com"));
     }
 
     @Test
@@ -768,7 +786,7 @@ class CliIntegrationTest {
 
     private void runSession(String script) throws Exception {
         System.setIn(new ByteArrayInputStream(script.getBytes(StandardCharsets.UTF_8)));
-        new ConsoleSession().start();
+        new ConsoleSession(Repositories.inMemory()).start();
     }
 
     private String printedId(String label) {
