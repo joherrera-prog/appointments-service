@@ -203,6 +203,26 @@ also keeps the database user's existing password in that volume. If you edit
 database password to connect. To set a new password for that user, change it
 in PostgreSQL and update your local connection settings to match.
 
+### Run the application on PostgreSQL
+
+The CLI keeps records in memory by default. When `APPOINTMENTS_DB_URL` is set,
+it stores them in PostgreSQL through the JDBC repositories instead, and the
+interactive session prints `Storage: PostgreSQL`. Load the values from `.env`
+into the current shell without printing them:
+
+```bash
+set -a; source .env; set +a
+export APPOINTMENTS_DB_URL="jdbc:postgresql://127.0.0.1:${POSTGRES_PORT:-5432}/$POSTGRES_DB"
+export APPOINTMENTS_DB_USER="$POSTGRES_USER"
+export APPOINTMENTS_DB_PASSWORD="$POSTGRES_PASSWORD"
+./run.sh
+```
+
+Records now survive between runs. With the same variables set,
+`./mvnw -Dtest=PostgresRepositoriesTest test` runs the JDBC repositories against
+this database and deletes every row it creates; without them those tests are
+skipped. Run `unset APPOINTMENTS_DB_URL` to return to in-memory storage.
+
 ## Build and verification
 
 ```bash
@@ -387,6 +407,7 @@ java -cp target/classes com.appointments.App
 | `domain` | Immutable records, required-data validation and state transitions. |
 | `repository` | Storage contracts. |
 | `repository.memory` | Synchronized Java Collections implementations. |
+| `repository.jdbc` | PostgreSQL implementations through `JdbcExecutor` and a `DataSource`. |
 | `service` | Registration, availability, booking rules and client/professional calendar queries. |
 | `service.dto` | Read-only summaries for client and professional calendar queries. |
 | `cli` | Command parsing, terminal input/output and session lifecycle. |

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Narrow, justified SpotBugs exclusions. Keep each match limited to one class and pattern. -->
+<FindBugsFilter>
+    <!--
+        Repositories exists to hand the same repository instances to every service.
+        Returning and storing those shared references is the intent, not a leaked internal state.
+    -->
+    <Match>
+        <Class name="com.appointments.repository.Repositories"/>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+</FindBugsFilter>

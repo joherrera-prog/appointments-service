@@ -1,5 +1,6 @@
 package com.appointments.cli;
 
+import com.appointments.repository.Repositories;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -7,16 +8,25 @@ import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import picocli.CommandLine;
 
 // Keep one application process open for multiple commands.
 public final class ConsoleSession {
 
+    private final Repositories repositories;
+
+    public ConsoleSession(Repositories repositories) {
+        this.repositories = Objects.requireNonNull(
+                repositories, "Repositories must not be null.");
+    }
+
     public void start() throws IOException {
-        CommandLine commandLine = SchedulerCommand.createCommandLine();
+        CommandLine commandLine = SchedulerCommand.createCommandLine(repositories);
         PrintWriter out = commandLine.getOut();
 
         out.println("Appointment Scheduler");
+        out.println("Storage: " + repositories.storage());
         out.println("Type 'help' for usage or 'exit' to quit.");
 
         // Read complete lines from the terminal.

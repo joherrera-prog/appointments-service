@@ -4,10 +4,7 @@ import com.appointments.repository.AppointmentRepository;
 import com.appointments.repository.AvailabilitySlotRepository;
 import com.appointments.repository.ClientRepository;
 import com.appointments.repository.ProfessionalRepository;
-import com.appointments.repository.memory.InMemoryAppointmentRepository;
-import com.appointments.repository.memory.InMemoryAvailabilitySlotRepository;
-import com.appointments.repository.memory.InMemoryClientRepository;
-import com.appointments.repository.memory.InMemoryProfessionalRepository;
+import com.appointments.repository.Repositories;
 import com.appointments.service.AppointmentService;
 import com.appointments.service.AvailabilityService;
 import com.appointments.service.ClientService;
@@ -37,11 +34,12 @@ public final class SchedulerCommand implements Runnable {
 
     public static void main(String[] args) throws IOException {
         if (args.length == 0) {
-            new ConsoleSession().start();
+            new ConsoleSession(Repositories.fromEnvironment(System.getenv())).start();
             return;
         }
 
-        int exitCode = createCommandLine().execute(args);
+        int exitCode = createCommandLine(Repositories.fromEnvironment(System.getenv()))
+                .execute(args);
         System.exit(exitCode);
     }
 
@@ -50,15 +48,17 @@ public final class SchedulerCommand implements Runnable {
         spec.commandLine().getOut().println("Type 'help' to see the available commands.");
     }
 
+    // Keep the in-memory wiring as the default for tests and quick demos.
     static CommandLine createCommandLine() {
-        // Create the shared repositories.
-        ClientRepository clientRepository = new InMemoryClientRepository();
-        ProfessionalRepository professionalRepository =
-                new InMemoryProfessionalRepository();
-        AvailabilitySlotRepository slotRepository =
-                new InMemoryAvailabilitySlotRepository();
-        AppointmentRepository appointmentRepository =
-                new InMemoryAppointmentRepository();
+        return createCommandLine(Repositories.inMemory());
+    }
+
+    static CommandLine createCommandLine(Repositories repositories) {
+        // Share the same repositories between every service.
+        ClientRepository clientRepository = repositories.clients();
+        ProfessionalRepository professionalRepository = repositories.professionals();
+        AvailabilitySlotRepository slotRepository = repositories.slots();
+        AppointmentRepository appointmentRepository = repositories.appointments();
 
         Clock clock = Clock.systemUTC();
 
