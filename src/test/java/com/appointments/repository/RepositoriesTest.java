@@ -5,6 +5,7 @@ import com.appointments.repository.jdbc.JdbcClientRepository;
 import com.appointments.repository.memory.InMemoryClientRepository;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -30,6 +31,7 @@ class RepositoriesTest {
 
         Assertions.assertEquals("PostgreSQL", repositories.storage());
         Assertions.assertInstanceOf(JdbcClientRepository.class, repositories.clients());
+        repositories.close();
     }
 
     @Test
@@ -37,6 +39,20 @@ class RepositoriesTest {
         Repositories memory = Repositories.inMemory();
 
         Assertions.assertThrows(NullPointerException.class, () -> new Repositories(
-                "broken", null, memory.professionals(), memory.slots(), memory.appointments()));
+                "broken", null, memory.professionals(), memory.slots(), memory.appointments(),
+                () -> { }));
+    }
+
+    @Test
+    void closeRunsTheStorageCloseAction() {
+        Repositories memory = Repositories.inMemory();
+        AtomicInteger closed = new AtomicInteger();
+        Repositories repositories = new Repositories("test", memory.clients(),
+                memory.professionals(), memory.slots(), memory.appointments(),
+                closed::incrementAndGet);
+
+        repositories.close();
+
+        Assertions.assertEquals(1, closed.get());
     }
 }

@@ -1,11 +1,11 @@
 package com.appointments.repository.jdbc;
 
+import com.zaxxer.hikari.HikariDataSource;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-import org.postgresql.ds.PGSimpleDataSource;
 
 class DatabaseSettingsTest {
 
@@ -13,6 +13,17 @@ class DatabaseSettingsTest {
     private static final String PASSWORD = UUID.randomUUID().toString();
 
     private static final String URL = "jdbc:postgresql://127.0.0.1:5432/appointments";
+
+    private static Map<String, String> environment(String poolSize) {
+        return poolSize == null
+                ? Map.of(DatabaseSettings.URL_VARIABLE, URL,
+                        DatabaseSettings.USER_VARIABLE, "app",
+                        DatabaseSettings.PASSWORD_VARIABLE, PASSWORD)
+                : Map.of(DatabaseSettings.URL_VARIABLE, URL,
+                        DatabaseSettings.USER_VARIABLE, "app",
+                        DatabaseSettings.PASSWORD_VARIABLE, PASSWORD,
+                        DatabaseSettings.POOL_SIZE_VARIABLE, poolSize);
+    }
 
     @Test
     void missingOrBlankUrlMeansNoDatabase() {
@@ -22,13 +33,18 @@ class DatabaseSettingsTest {
     }
 
     @Test
-    void readsAllThreeVariables() {
-        DatabaseSettings settings = DatabaseSettings.fromEnvironment(Map.of(
-                DatabaseSettings.URL_VARIABLE, URL,
-                DatabaseSettings.USER_VARIABLE, "app",
-                DatabaseSettings.PASSWORD_VARIABLE, PASSWORD)).orElseThrow();
+    void readsVariablesAndUsesTheDefaultPoolSize() {
+        DatabaseSettings settings = DatabaseSettings.fromEnvironment(environment(null)).orElseThrow();
 
-        Assertions.assertEquals(new DatabaseSettings(URL, "app", PASSWORD), settings);
+        Assertions.assertEquals(new DatabaseSettings(
+                URL, "app", PASSWORD, DatabaseSettings.DEFAULT_POOL_SIZE), settings);
+    }
+
+    @Test
+    void readsAnExplicitPoolSize() {
+        DatabaseSettings settings = DatabaseSettings.fromEnvironment(environment(" 12 ")).orElseThrow();
+
+        Assertions.assertEquals(12, settings.poolSize());
     }
 
     @Test
@@ -42,27 +58,34 @@ class DatabaseSettingsTest {
     @Test
     void invalidValuesAreRejected() {
         Assertions.assertThrows(IllegalArgumentException.class,
-                () -> new DatabaseSettings("jdbc:h2:mem:test", "app", PASSWORD));
+                () -> new DatabaseSettings("jdbc:h2:mem:test", "app", PASSWORD, 5));
         Assertions.assertThrows(IllegalArgumentException.class,
-                () -> new DatabaseSettings(URL, " ", PASSWORD));
+                () -> new DatabaseSettings(URL, " ", PASSWORD, 5));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new DatabaseSettings(URL, "app", PASSWORD, 0));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new DatabaseSettings(URL, "app", PASSWORD, 51));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> DatabaseSettings.fromEnvironment(environment("many")));
         Assertions.assertThrows(NullPointerException.class,
                 () -> DatabaseSettings.fromEnvironment(null));
     }
 
     @Test
     void toStringNeverShowsThePassword() {
-        String text = new DatabaseSettings(URL, "app", PASSWORD).toString();
+        String text = new DatabaseSettings(URL, "app", PASSWORD, 5).toString();
 
         Assertions.assertFalse(text.contains(PASSWORD));
         Assertions.assertTrue(text.contains("password=***"));
     }
 
     @Test
-    void toDataSourceConfiguresPostgresWithoutConnecting() {
-        PGSimpleDataSource dataSource = (PGSimpleDataSource)
-                new DatabaseSettings(URL, "app", PASSWORD).toDataSource();
-
-        Assertions.assertEquals("appointments", dataSource.getDatabaseName());
-        Assertions.assertEquals("app", dataSource.getUser());
+    void toDataSourceConfiguresALazyPoolWithoutConnecting() {
+        try (HikariDataSource pool = new DatabaseSettings(URL, "app", PASSWORD, 7).toDataSource()) {
+            Assertions.assertEquals(URL, pool.getJdbcUrl());
+            Assertions.assertEquals("app", pool.getUsername());
+            Assertions.assertEquals(7, pool.getMaximumPoolSize());
+            Assertions.assertNull(pool.getHikariPoolMXBean(), "The pool must not start before first use");
+        }
     }
 }

@@ -218,6 +218,10 @@ export APPOINTMENTS_DB_PASSWORD="$POSTGRES_PASSWORD"
 ./run.sh
 ```
 
+Connections come from a HikariCP pool that opens on first use and closes when
+the command or session ends. Its maximum size defaults to 5; set
+`APPOINTMENTS_DB_POOL_SIZE` (1–50) to change it.
+
 Records now survive between runs. With the same variables set,
 `./mvnw -Dtest=PostgresRepositoriesTest test` runs the JDBC repositories against
 this database and deletes every row it creates; without them those tests are

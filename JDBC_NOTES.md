@@ -51,9 +51,20 @@ SQL injection (see the `jdbc-practice` demo).
 | Coupling | Static call, hard to replace | Interface injected by constructor, like the `Clock` |
 
 **Decision.** `JdbcExecutor` receives a `DataSource` through its constructor. Tests pass an
-in-memory H2 data source with a fresh database per test; the application can later pass a
-`PGSimpleDataSource` or a pool without changing any repository. Pooling is explored in
-`jdbc-practice#2`.
+in-memory H2 data source with a fresh database per test; the application passes a HikariCP pool
+built by `DatabaseSettings.toDataSource()`. Switching from `PGSimpleDataSource` to the pool changed
+only that method: no repository or executor code changed. The measurements behind the pool are in
+`jdbc-practice#2` (20 threads × 1 s query: 20.18 s with one shared connection, 2.02 s with a pool of 10).
+
+**Pool settings in the capstone.**
+- Maximum size 5 by default (`APPOINTMENTS_DB_POOL_SIZE`, 1–50): the CLI runs one command at a time,
+  and every extra connection is a PostgreSQL backend process.
+- `minimumIdle = 1`: a short command does not open connections it will never use.
+- Lazy start (`new HikariDataSource()` plus setters): building the settings never connects; the pool
+  starts on the first `getConnection()`.
+- `Repositories` is `AutoCloseable`; `SchedulerCommand.main` closes it, which shuts the pool down.
+- HikariCP logs through SLF4J; `slf4j-jdk14` routes it to `java.util.logging`, and the CLI shows only
+  its warnings.
 
 ## Upserts with standard `MERGE`
 
