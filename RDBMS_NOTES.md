@@ -84,24 +84,28 @@ Consequences and alternatives:
 
 **Data set** (`db/perf/populate.sql`, in a separate `appointments_perf` database):
 2,000 professionals, 200,000 clients, 2,000,000 slots and 2,000,000 appointments
-(about 10 per client, 90% confirmed). The load takes about 1 minute and the database
-grows to about 780 MB.
+(about 10 per client, 90% confirmed). The database grows to about 800 MB. The load took
+1 minute in a throwaway container and 1 min 40 s in the Compose container, where
+`db/schema.sql` already had the new `appointments_client_id` index. Inserting the 2,000,000
+appointments took 42.5 s without that index and 68 s with it. That is the write cost of an
+index: each insert also updates the B-tree.
 
 **Case.** A client's appointments with their slot times (the "my appointments" use
 case). PostgreSQL indexes primary keys and UNIQUE constraints automatically, but **not
 foreign keys**, so `appointments.client_id` had no index.
 
-`db/perf/single-column-index.sql`, second (warm) run of each query, on PostgreSQL 17.12 in
-Docker on an Apple Silicon Mac:
+`db/perf/single-column-index.sql`, second (warm) run of each query, on PostgreSQL 17 in
+Docker on an Apple Silicon Mac. There are two runs: a throwaway container and the
+project's Compose container.
 
 | | Plan on `appointments` | Buffers | Execution time |
 |---|---|---|---|
-| Without index | Parallel Seq Scan, 2 workers, about 2,000,000 rows filtered out | about 24,700 | **32.7 ms** |
-| With `appointments (client_id)` | Bitmap Index Scan, 9 rows | 40 | **0.04 ms** |
+| Without index | Parallel Seq Scan, 2 workers, about 2,000,000 rows filtered out | about 24,700 | **32.6–32.7 ms** |
+| With `appointments (client_id)` | Bitmap Index Scan, 9 rows | 40 | **0.04–0.09 ms** |
 
 The index costs 19 MB and about 0.4 s to build. Every insert or update of `client_id`
 also has to maintain it. In this case it is clearly worth it: the query reads about 600
-times fewer pages and runs about 800 times faster. Even on the second run, the sequential
+times fewer pages and runs 350 to 800 times faster. Even on the second run, the sequential
 scan still reads most pages from outside PostgreSQL's cache. The table is 193 MB,
 `shared_buffers` is 128 MB, and large sequential scans use a small ring buffer, so they do
 not flush the cache.
@@ -115,14 +119,14 @@ needs the same `CREATE INDEX` run once.
 compound B-tree index, ordered by `professional_id` and then by `starts_at` within each
 professional. It acts like a phone book sorted by last name and then first name.
 
-`db/perf/compound-index.sql`, warm runs:
+`db/perf/compound-index.sql`. The ranges cover warm and cold runs in both containers:
 
 | Query | Columns used | Plan | Time | Baseline without index scans |
 |---|---|---|---|---|
-| A. A professional's week | both: equality + range | Bitmap Index Scan, `Index Cond` on both columns | **0.39 ms** | 36 ms (Parallel Seq Scan) |
-| B. All of a professional's slots | leading column only | Bitmap Index Scan, `Index Cond` on `professional_id` | **1.5 ms** | 31 ms |
-| C. Every professional at one hour | second column only | **Parallel Seq Scan**, index not used | **33–41 ms** | n/a |
-| D. Case C with its own index on `(starts_at)` | `starts_at` | Index Scan | **0.30 ms** | n/a |
+| A. A professional's week | both: equality + range | Bitmap Index Scan, `Index Cond` on both columns | **0.39–1.0 ms** | 34–36 ms (Parallel Seq Scan) |
+| B. All of a professional's slots | leading column only | Bitmap Index Scan, `Index Cond` on `professional_id` | **1.5–4.8 ms** | 31 ms |
+| C. Every professional at one hour | second column only | **Parallel Seq Scan**, index not used | **33–43 ms** | n/a |
+| D. Case C with its own index on `(starts_at)` | `starts_at` | Index Scan | **0.28–0.30 ms** | n/a |
 
 Observations:
 
