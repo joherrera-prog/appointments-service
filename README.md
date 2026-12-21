@@ -227,6 +227,13 @@ Records now survive between runs. With the same variables set,
 this database and deletes every row it creates; without them those tests are
 skipped. Run `unset APPOINTMENTS_DB_URL` to return to in-memory storage.
 
+### Transactions, isolation levels and indexes
+
+`TransactionConsistencyTest` and `IsolationLevelTest` show what happens with and without
+a transaction, and under each isolation level. `db/perf/` loads millions of rows into a
+separate `appointments_perf` database and compares query plans with and without indexes.
+Results and the commands to reproduce them are in [RDBMS_NOTES.md](RDBMS_NOTES.md).
+
 ## Build and verification
 
 ```bash
