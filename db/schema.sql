@@ -42,4 +42,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_confirmed_appointment_per_slot
     ON appointments (slot_id)
     WHERE status = 'CONFIRMED';
 
+-- PostgreSQL does not index foreign keys; "my appointments" filters by client.
+CREATE INDEX IF NOT EXISTS appointments_client_id
+    ON appointments (client_id);
+
 COMMIT;

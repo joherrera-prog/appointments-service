@@ -1,6 +1,7 @@
 package com.appointments.repository.jdbc;
 
 import com.appointments.domain.Client;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
@@ -123,6 +124,67 @@ class JdbcExecutorTest {
     void wrapsInvalidSqlInDataAccessException() {
         Assertions.assertThrows(DataAccessException.class,
                 () -> executor.findMany("SELECT * FROM missing_table", CLIENT_MAPPER));
+    }
+
+    @Test
+    void transactionCommitsEveryStatementWhenWorkReturns() {
+        Client ana = new Client(UUID.randomUUID(), "Ana Ruiz", "ana@example.com");
+        Client leo = new Client(UUID.randomUUID(), "Leo Diaz", "leo@example.com");
+
+        int inserted = executor.inTransaction(transaction ->
+                transaction.execute(INSERT_CLIENT, ana.id(), ana.name(), ana.email())
+                        + transaction.execute(INSERT_CLIENT, leo.id(), leo.name(), leo.email()));
+
+        Assertions.assertEquals(2, inserted);
+        Assertions.assertEquals(2, executor.findMany("SELECT * FROM clients", CLIENT_MAPPER).size());
+    }
+
+    @Test
+    void transactionRollsBackEarlierStatementsWhenWorkThrows() {
+        Client ana = new Client(UUID.randomUUID(), "Ana Ruiz", "ana@example.com");
+
+        IllegalStateException failure = Assertions.assertThrows(IllegalStateException.class,
+                () -> executor.inTransaction(transaction -> {
+                    transaction.execute(INSERT_CLIENT, ana.id(), ana.name(), ana.email());
+                    throw new IllegalStateException("Simulated failure");
+                }));
+
+        Assertions.assertEquals("Simulated failure", failure.getMessage());
+        Assertions.assertEquals(List.of(), executor.findMany("SELECT * FROM clients", CLIENT_MAPPER));
+    }
+
+    @Test
+    void transactionSeesItsOwnUncommittedWrites() {
+        Client ana = new Client(UUID.randomUUID(), "Ana Ruiz", "ana@example.com");
+
+        Optional<Client> seen = executor.inTransaction(Connection.TRANSACTION_SERIALIZABLE,
+                transaction -> {
+                    transaction.execute(INSERT_CLIENT, ana.id(), ana.name(), ana.email());
+                    return transaction.findOne(
+                            "SELECT * FROM clients WHERE id = ?", CLIENT_MAPPER, ana.id());
+                });
+
+        Assertions.assertEquals(Optional.of(ana), seen);
+    }
+
+    @Test
+    void transactionRejectsUnknownIsolationLevelAndNesting() {
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> executor.inTransaction(Connection.TRANSACTION_NONE, transaction -> 0));
+        Assertions.assertThrows(IllegalStateException.class,
+                () -> executor.inTransaction(transaction ->
+                        transaction.inTransaction(nested -> 0)));
+        Assertions.assertThrows(NullPointerException.class,
+                () -> executor.inTransaction(null));
+    }
+
+    @Test
+    void dataAccessExceptionExposesSqlState() {
+        DataAccessException failure = Assertions.assertThrows(DataAccessException.class,
+                () -> executor.findMany("SELECT * FROM missing_table", CLIENT_MAPPER));
+
+        Assertions.assertEquals(Optional.of("42S02"), failure.sqlState());
+        Assertions.assertEquals(Optional.empty(), new DataAccessException("No cause").sqlState());
     }
 
     @Test
