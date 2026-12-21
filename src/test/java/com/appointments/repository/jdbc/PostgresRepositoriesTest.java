@@ -6,6 +6,7 @@ import com.appointments.domain.AvailabilitySlot;
 import com.appointments.domain.Client;
 import com.appointments.domain.Professional;
 import com.appointments.repository.Repositories;
+import com.zaxxer.hikari.HikariDataSource;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -33,8 +34,9 @@ class PostgresRepositoriesTest {
         Optional<DatabaseSettings> settings = DatabaseSettings.fromEnvironment(System.getenv());
         Assumptions.assumeTrue(settings.isPresent(),
                 "Set " + DatabaseSettings.URL_VARIABLE + " to run against PostgreSQL");
-        executor = new JdbcExecutor(settings.orElseThrow().toDataSource());
-        repositories = Repositories.jdbc(settings.orElseThrow().toDataSource());
+        HikariDataSource pool = settings.orElseThrow().toDataSource();
+        executor = new JdbcExecutor(pool);
+        repositories = Repositories.jdbc(pool, pool::close);
         professional = repositories.professionals().save(
                 new Professional(UUID.randomUUID(), "IT Professional", TOKYO));
         client = repositories.clients().save(
@@ -50,6 +52,7 @@ class PostgresRepositoriesTest {
         executor.execute("DELETE FROM availability_slots WHERE professional_id = ?", professional.id());
         executor.execute("DELETE FROM clients WHERE id = ?", client.id());
         executor.execute("DELETE FROM professionals WHERE id = ?", professional.id());
+        repositories.close();
     }
 
     private AvailabilitySlot saveSlot(int hour) {

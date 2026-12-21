@@ -29,17 +29,25 @@ public final class SchedulerCommand implements Runnable {
 
     private static final Logger LOG = Logger.getLogger(SchedulerCommand.class.getName());
 
+    // Keep a strong reference: java.util.logging may discard a logger nobody holds.
+    private static final Logger POOL_LOG = Logger.getLogger("com.zaxxer.hikari");
+
     @Spec
     private CommandSpec spec;
 
     public static void main(String[] args) throws IOException {
-        if (args.length == 0) {
-            new ConsoleSession(Repositories.fromEnvironment(System.getenv())).start();
-            return;
-        }
+        // Show only pool warnings, so pool start-up lines do not clutter every command.
+        POOL_LOG.setLevel(Level.WARNING);
 
-        int exitCode = createCommandLine(Repositories.fromEnvironment(System.getenv()))
-                .execute(args);
+        // Close the repositories before exiting so a connection pool shuts down cleanly.
+        int exitCode;
+        try (Repositories repositories = Repositories.fromEnvironment(System.getenv())) {
+            if (args.length == 0) {
+                new ConsoleSession(repositories).start();
+                return;
+            }
+            exitCode = createCommandLine(repositories).execute(args);
+        }
         System.exit(exitCode);
     }
 
